@@ -13,6 +13,10 @@ and this project adheres to
 - The daemon ignores logind's `.ref` session reference FIFOs when it looks for a
   session on the greeter terminal, so a host whose logind keeps session
   references no longer blocks before the sockets are opened.
+- The session worker stays alive as the logind session leader and launches the
+  session command as its child, so the PAM session reference survives the exec
+  and the GNOME session no longer ends immediately after login on logind builds
+  that track sessions with a reference FIFO.
 
 ## [0.1.1] - 2026-12-16
 

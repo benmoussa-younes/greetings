@@ -109,9 +109,21 @@ internal static class SessionWorker
 
                 CloseDescriptorAcrossExec();
                 var definition = SessionDefinition.For(new SessionRequest(account.Value, terminal, [], authenticated.Environment), command);
-                var executed = SessionExecutor.Exec(account.Value, definition);
-                writer.WriteLine($"fail {Encode(executed.TryGetError(out var execError) ? execError.Message : "the session returned")}");
-                continue;
+                var launched = SessionExecutor.Start(account.Value, definition);
+                if (launched.TryGetError(out var launchError))
+                {
+                    writer.WriteLine($"fail {Encode(launchError.Message)}");
+                    continue;
+                }
+
+                writer.Dispose();
+                reader.Dispose();
+                stream.Dispose();
+                var status = SessionExecutor.Wait(launched.Value);
+                _ = authenticated.Close();
+                authenticated.Dispose();
+                authenticated = null;
+                return SessionExecutor.ExitCode(status);
             }
 
             if (line == "cancel")
