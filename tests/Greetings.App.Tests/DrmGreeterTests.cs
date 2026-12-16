@@ -49,9 +49,13 @@ public sealed class DrmGreeterTests
                 window.Measure(new Size(1280, 800));
                 window.Arrange(new Rect(0, 0, 1280, 800));
                 window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.True(greeter.Root.Bounds.Width > 0, "the greeter root has no layout");
 
                 foreach (var button in new[] { greeter.View.RestartButton, greeter.View.PowerOffButton })
                 {
+                    Assert.True(button.Bounds.Width > 0, "the power button has no layout");
                     var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), greeter.Root);
                     Assert.NotNull(center);
                     greeter.MoveCursor(center.Value - greeter.Cursor);
