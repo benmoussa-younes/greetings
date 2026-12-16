@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The package only disables `gdm.service` and `greetd.service` when their unit
+  files are installed, so `dpkg -i` no longer prints a false "Unit greetd.service
+  does not exist" error on hosts without `greetd`.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
@@ -48,7 +56,7 @@ and this project adheres to
   compositor session.
 - The default branding assets are licensed under GPL-2.0-or-later; the
   combined product remains GPL-3.0-or-later.
-- The greeter uses the shared brand system: the dark Verdant Signal tokens
+- The greeter uses the shared brand system: the dark brand tokens
   (`#0E1815` paper, `#14231F` surface, `#10B981` accent, `#020D09` text on
   accent), a cardless centred authentication column, the clock and title in the
   top-left, status and battery in the top-right, and the power actions in the
