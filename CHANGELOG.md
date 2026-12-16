@@ -48,7 +48,7 @@ and this project adheres to
   compositor session.
 - The default branding assets are licensed under GPL-2.0-or-later; the
   combined product remains GPL-3.0-or-later.
-- The greeter uses the shared brand system: the dark Verdant Signal tokens
+- The greeter uses the shared brand system: the dark brand tokens
   (`#0E1815` paper, `#14231F` surface, `#10B981` accent, `#020D09` text on
   accent), a cardless centred authentication column, the clock and title in the
   top-left, status and battery in the top-right, and the power actions in the
