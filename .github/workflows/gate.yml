@@ -91,7 +91,7 @@ jobs:
           "$root/usr/lib/greetings/greetingsd" --self-test
 
       - name: Gate
-        run: scripts run tools/scripts/binaries/gate.scs all --log "$RUNNER_TEMP/gate.log"
+        run: scripts run tools/scripts/binaries/gate.scs all --log gate.log
 
       - name: Upload the gate log
         if: always()
@@ -100,7 +100,7 @@ jobs:
           name: gate-log
           if-no-files-found: ignore
           retention-days: 7
-          path: ${{ runner.temp }}/gate.log
+          path: gate.log
 
       - name: Upload the Debian package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
