@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <Deterministic>true</Deterministic>
+    <EnableSourceLink>false</EnableSourceLink>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
