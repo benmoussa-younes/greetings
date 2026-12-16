@@ -1,3 +1,14 @@
+greetings (0.1.2-1) unstable; urgency=medium
+
+  * Ignore logind's .ref session reference FIFOs when looking up a session
+    on the greeter terminal, so hosts whose logind keeps references no
+    longer block before the sockets open.
+  * Keep the session worker alive as the logind session leader and launch
+    the session command as its child, so the PAM session reference survives
+    exec and the GNOME session stays logged in after login.
+
+ -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Thu, 17 Dec 2026 00:33:00 +0100
+
 greetings (0.1.1-1) unstable; urgency=medium
 
   * Disable gdm.service and greetd.service only when their unit files are
