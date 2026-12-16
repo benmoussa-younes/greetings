@@ -1,7 +1,7 @@
 # Names and marks
 
-The distinctive brand names **BitCrafts** and **Verdant Signal**, together
-with the project's logos and visual marks, identify the project and its owner,
+The distinctive brand name **BitCrafts**, together
+with the project's logos and visual marks, identifies the project and its owner,
 Younes BENMOUSSA.
 
 **Greetings** is a descriptive product name used under the BitCrafts brand and
