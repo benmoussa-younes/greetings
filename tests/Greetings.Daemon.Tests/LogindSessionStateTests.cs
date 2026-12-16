@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Greetings.Daemon.Tests;
@@ -41,6 +42,26 @@ USER=tester
     {
         Assert.Null(LogindSessionState.TryFindSession(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), 1));
     }
+
+    [Fact]
+    public void A_session_reference_fifo_is_not_read()
+    {
+        using var directory = new TemporaryDirectory();
+        Assert.Equal(0, MakeFifo(Path.Combine(directory.Path, "1.ref"), 384));
+        directory.File("7", """
+# This is private data. Do not parse.
+ACTIVE=1
+STATE=active
+CLASS=user
+VTNR=1
+USER=tester
+""");
+
+        Assert.Equal(("7", "tester"), LogindSessionState.TryFindSession(directory.Path, 1));
+    }
+
+    [DllImport("libc", EntryPoint = "mkfifo", SetLastError = true)]
+    private static extern int MakeFifo(string path, uint mode);
 
     private sealed class TemporaryDirectory : IDisposable
     {

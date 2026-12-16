@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- The daemon ignores logind's `.ref` session reference FIFOs when it looks for a
+  session on the greeter terminal, so a host whose logind keeps session
+  references no longer blocks before the sockets are opened.
+
 ## [0.1.1] - 2026-12-16
 
 ### Fixed

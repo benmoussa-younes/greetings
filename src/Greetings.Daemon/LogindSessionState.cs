@@ -25,7 +25,7 @@ internal static class LogindSessionState
 
             foreach (var path in Directory.GetFiles(directory))
             {
-                if (path.EndsWith(".json", StringComparison.Ordinal))
+                if (path.EndsWith(".json", StringComparison.Ordinal) || path.EndsWith(".ref", StringComparison.Ordinal))
                 {
                     continue;
                 }
