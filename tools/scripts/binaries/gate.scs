@@ -210,9 +210,16 @@ if full_run {
 }
 
 let log_target = repo.log_path(base, log_argument)
-if not repo.mkdir(base, log_target.parent().to_string()) {
-    io.write_standard_error_line("gate: cannot create the log directory for `{log_target}`")
-    process.exit_with_code(2)
+let log_directory = log_target.parent().to_string()
+if log_directory != "" and log_directory != "." {
+    match filesystem.make_directory_tree(log_target.parent()) {
+        ok(_) => {
+        }
+        error(_) => {
+            io.write_standard_error_line("gate: cannot create the log directory for `{log_target}`")
+            process.exit_with_code(2)
+        }
+    }
 }
 match filesystem.write_file_overwrite("", log_target) {
     ok(_) => {
@@ -227,9 +234,13 @@ let lock_directory = match environment.get_variable("SCRIPTS_GATE_LOCK_DIRECTORY
     ok(value) => value
     error(_) => "{repo.temp_root()}/opencode/greetings"
 }
-if not repo.mkdir(base, lock_directory) {
-    io.write_standard_error_line("gate: cannot create the lock directory `{lock_directory}`")
-    process.exit_with_code(2)
+match filesystem.make_directory_tree(lock_directory.to_path()) {
+    ok(_) => {
+    }
+    error(_) => {
+        io.write_standard_error_line("gate: cannot create the lock directory `{lock_directory}`")
+        process.exit_with_code(2)
+    }
 }
 let lock_target = "{lock_directory}/gate.lock".to_path()
 let mutable lock_result = filesystem.acquire_file_lock(lock_target, 0)
