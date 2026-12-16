@@ -1,0 +1,372 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Runtime.Versioning;
+using Greetings.Core.Adapters;
+using Microsoft.Win32.SafeHandles;
+
+namespace Greetings.Daemon.Tests;
+
+[SupportedOSPlatform("linux")]
+public sealed class LoginLoopTests
+{
+    [Fact]
+    public async Task The_same_vt_returns_to_graphics_and_the_card_is_held_across_the_session()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var input = directory.File("event0");
+        var vt = directory.File("tty1");
+        await File.WriteAllTextAsync(card, "card");
+        await File.WriteAllTextAsync(input, "keyboard");
+        await File.WriteAllTextAsync(vt, "tty");
+
+        var grants = new DeviceGrantService(card, [input], vt);
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+        Assert.True(grants.TrySend(server));
+        var (descriptors, _) = UnixFdPassing.Receive(client, 256);
+        foreach (var descriptor in descriptors)
+        {
+            new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
+        }
+
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+
+        var options = new DaemonOptions
+        {
+            Command = DaemonCommand.Run,
+            CardPath = card,
+            VtDevice = vt,
+            SessionVtDevice = vt,
+            Inputs = [input],
+            GreeterCommand = "/bin/true",
+        };
+        using var loop = new LoginLoop(options, grants, new FakeWorkerFactory());
+        var ownership = new FakeOwnership();
+        loop.Terminal = ownership;
+
+        Assert.True(loop.OnSessionStarting("tester"));
+        Assert.False(loop.OnSessionStarting("tester"));
+        Assert.Equal(1, ownership.GraphicsCalls);
+        Assert.Equal(1, OpenCount(card));
+
+        ownership.SetText();
+        loop.OnSessionEnded(0);
+        Assert.Equal(3, ownership.GraphicsCalls);
+        Assert.Equal(1, OpenCount(card));
+
+        await Task.Delay(50);
+        Assert.Equal(1, OpenCount(card));
+    }
+
+    [Fact]
+    public void The_console_is_reclaimed_while_loginds_record_still_exists()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        loop.Adopt("tester");
+        var until = Environment.TickCount64 + 50;
+        loop.SessionLookup = _ => Environment.TickCount64 < until ? ("42", "tester") : null;
+        ownership.SetText();
+
+        loop.OnSessionEnded(0);
+
+        Assert.True(ownership.Reclaims >= 1);
+        Assert.Equal(1, ownership.ConsoleMode());
+    }
+
+    [Fact]
+    public void An_adopted_session_keeps_the_greeter_away_and_blocks_a_second_session()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+
+        loop.Adopt("tester");
+
+        Assert.Equal("tester", loop.SessionUser);
+        Assert.False(loop.OnSessionStarting("tester"));
+    }
+
+    [Fact]
+    public void An_adopted_session_that_ends_returns_the_terminal_to_the_greeter()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => null;
+
+        loop.CheckAdopted();
+
+        Assert.Null(loop.SessionUser);
+        Assert.Equal(2, ownership.GraphicsCalls);
+    }
+
+    [Fact]
+    public void The_session_end_reclaims_again_even_when_the_console_is_already_graphics()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        loop.SessionLookup = _ => null;
+        ownership.SetGraphics();
+        var graphics = ownership.GraphicsCalls;
+
+        loop.OnSessionEnded(0);
+
+        Assert.True(ownership.Reclaims >= 1);
+        Assert.True(ownership.GraphicsCalls > graphics);
+    }
+
+    [Fact]
+    public void An_adopted_session_unlocks_through_logind_with_its_session_id()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "tester");
+        string? unlocked = null;
+        loop.UnlockSession = id =>
+        {
+            unlocked = id;
+            return true;
+        };
+
+        Assert.True(loop.Unlock("tester"));
+        Assert.Equal("7", unlocked);
+        Assert.False(loop.Unlock("other"));
+        Assert.Equal("7", unlocked);
+    }
+
+    [Fact]
+    public async Task A_new_greeter_releases_the_card_held_from_the_previous_session()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var input = directory.File("event0");
+        var vt = directory.File("tty1");
+        await File.WriteAllTextAsync(card, "card");
+        await File.WriteAllTextAsync(input, "keyboard");
+        await File.WriteAllTextAsync(vt, "tty");
+
+        var grants = new DeviceGrantService(card, [input], vt);
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+        Assert.True(grants.TrySend(server));
+        var options = new DaemonOptions
+        {
+            Command = DaemonCommand.Run,
+            CardPath = card,
+            VtDevice = vt,
+            SessionVtDevice = vt,
+            Inputs = [input],
+            GreeterCommand = "/bin/true",
+        };
+        using var loop = new LoginLoop(options, grants, new FakeWorkerFactory());
+        loop.Terminal = new FakeOwnership();
+        Assert.True(loop.OnSessionStarting("tester"));
+        Assert.Equal(1, OpenCount(card));
+
+        loop.ReleaseHeldCardForGreeter();
+
+        Assert.Equal(0, OpenCount(card));
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+    }
+
+    [Fact]
+    public void A_device_grant_is_refused_while_no_greeter_is_running_or_a_session_was_adopted()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+
+        Assert.False(loop.AllowsDeviceGrant(Environment.ProcessId));
+
+        loop.Adopt("tester");
+        Assert.False(loop.AllowsDeviceGrant(Environment.ProcessId));
+    }
+
+    [Fact]
+    public void Unlock_refuses_a_terminal_session_owned_by_another_account()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "other");
+        string? unlocked = null;
+        loop.UnlockSession = id =>
+        {
+            unlocked = id;
+            return true;
+        };
+
+        Assert.False(loop.Unlock("tester"));
+        Assert.Null(unlocked);
+    }
+
+    [Fact]
+    public void A_suspend_that_races_the_unlock_locks_the_session_again()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "tester");
+        string? unlocked = null;
+        string? relocked = null;
+        loop.SleepPending = static () => true;
+        loop.UnlockSession = id =>
+        {
+            unlocked = id;
+            return true;
+        };
+        loop.LockSession = id =>
+        {
+            relocked = id;
+            return true;
+        };
+
+        Assert.False(loop.Unlock("tester"));
+        Assert.Equal("7", unlocked);
+        Assert.Equal("7", relocked);
+    }
+
+    [Fact]
+    public void A_throwing_sleep_check_after_unlock_relocks_the_session()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "tester");
+        string? relocked = null;
+        loop.SleepPending = static () => throw new InvalidOperationException("boom");
+        loop.UnlockSession = _ => true;
+        loop.LockSession = id =>
+        {
+            relocked = id;
+            return true;
+        };
+
+        Assert.False(loop.Unlock("tester"));
+        Assert.Equal("7", relocked);
+    }
+
+    [Fact]
+    public void An_adopted_session_that_still_runs_is_left_alone()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "tester");
+
+        loop.CheckAdopted();
+
+        Assert.Equal("tester", loop.SessionUser);
+        Assert.Equal(0, ownership.GraphicsCalls);
+    }
+
+    private static LoginLoop NewLoop(TemporaryDirectory directory, out FakeOwnership ownership)
+    {
+        var card = directory.File("card0");
+        var input = directory.File("event0");
+        var vt = directory.File("tty1");
+        File.WriteAllText(card, "card");
+        File.WriteAllText(input, "keyboard");
+        File.WriteAllText(vt, "tty");
+
+        var options = new DaemonOptions
+        {
+            Command = DaemonCommand.Run,
+            CardPath = card,
+            VtDevice = vt,
+            SessionVtDevice = vt,
+            Inputs = [input],
+            GreeterCommand = "/bin/true",
+        };
+        var loop = new LoginLoop(options, new DeviceGrantService(card, [input], vt), new FakeWorkerFactory());
+        ownership = new FakeOwnership();
+        loop.Terminal = ownership;
+        return loop;
+    }
+
+    private static int OpenCount(string path)
+    {
+        var count = 0;
+        foreach (var descriptor in Directory.GetFiles("/proc/self/fd"))
+        {
+            string? target;
+            try
+            {
+                target = new FileInfo(descriptor).LinkTarget;
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+
+            if (target == path)
+            {
+                count += 1;
+            }
+        }
+
+        return count;
+    }
+
+    private sealed class FakeOwnership : IVtOwnership
+    {
+        private bool _graphics;
+
+        internal int GraphicsCalls { get; private set; }
+
+        internal int Reclaims { get; private set; }
+
+        public int ActiveTerminal() => 0;
+
+        public bool Activate(int number) => true;
+
+        public bool SetGraphics()
+        {
+            GraphicsCalls += 1;
+            _graphics = true;
+            return true;
+        }
+
+        public bool SetText()
+        {
+            _graphics = false;
+            return true;
+        }
+
+        public bool Reclaim()
+        {
+            _graphics = true;
+            GraphicsCalls += 1;
+            Reclaims += 1;
+            return true;
+        }
+
+        public int ConsoleMode() => _graphics ? 1 : 0;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("greetingsd-loop-");
+
+        internal string File(string name) => Path.Combine(_directory.FullName, name);
+
+        public void Dispose()
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+}

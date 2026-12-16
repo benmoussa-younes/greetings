@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Return the greetings terminal to the text console at shutdown
+DefaultDependencies=no
+After=greetingsd.service
+Before=shutdown.target
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/greetings/greetings --release-vt /dev/tty1
+
+[Install]
+WantedBy=shutdown.target

@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$1" = "configure" ]; then
+    if ! getent passwd greetings >/dev/null; then
+        adduser --system --group --home /var/lib/greetings --no-create-home \
+            --shell /usr/sbin/nologin greetings
+    fi
+
+    install -d -o greetings -g greetings -m 0750 /var/lib/greetings
+    install -d -o greetings -g greetings -m 0750 /var/lib/greetings/last-session
+    install -d -o root -g root -m 0755 /etc/bitcrafts /etc/bitcrafts/greetings
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --system daemon-reload || true
+        systemctl disable gdm.service || true
+        systemctl disable greetd.service || true
+        if ! systemctl enable greetingsd.service; then
+            echo "greetings: the login daemon could not be enabled." >&2
+        fi
+        systemctl enable greetings-console.service || true
+        ln -sf /usr/lib/systemd/system/greetingsd.service /etc/systemd/system/display-manager.service || true
+    fi
+fi
+
+#DEBHELPER#

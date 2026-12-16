@@ -1,0 +1,4 @@
+greetings: embedded-library freetype [usr/lib/greetings/libSkiaSharp.so]
+greetings: embedded-library libjpeg [usr/lib/greetings/libSkiaSharp.so]
+greetings: embedded-library libpng [usr/lib/greetings/libSkiaSharp.so]
+greetings: maintainer-script-calls-systemctl *

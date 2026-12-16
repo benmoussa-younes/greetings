@@ -1,0 +1,9 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Greetings.App.App">
+    <Application.Resources>
+        <ResourceDictionary>
+            <x:Double x:Key="FontSize">15</x:Double>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

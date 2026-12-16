@@ -1,0 +1,206 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let mutable problems: list<string> = []
+
+    for problem in repo.absent_problems(
+        base,
+        "the greeter elevates or shells out",
+        ["sudo", "pkexec", "Process\\.Start", "/bin/sh", "/bin/bash"],
+        ["src/Greetings.App", "src/Greetings.Core"],
+        repo.tool_environment()) {
+        problems.append(problem)
+    }
+    for problem in repo.absent_problems(
+        base,
+        "the password can reach a log or an argument",
+        ["[Ll]og.*[Pp]assword", "--password", "Arguments.*[Pp]assword"],
+        ["src/Greetings.App", "src/Greetings.Core", "src/Greetings.Daemon"],
+        repo.tool_environment()) {
+        problems.append(problem)
+    }
+
+    let program = repo.read_text(base, "src/Greetings.App/Program.cs")
+    for expected in ["--devices", "--vt-mode", "--drm"] {
+        if not program.contains(expected) {
+            problems.append("src/Greetings.App/Program.cs: missing `{expected}`")
+        }
+    }
+
+    let console = repo.read_text(base, "src/Greetings.App/VtConsole.cs")
+    for expected in ["0x4B3A", "0x4B3B", "GraphicsMode = 0x01"] {
+        if not console.contains(expected) {
+            problems.append("src/Greetings.App/VtConsole.cs: missing `{expected}`")
+        }
+    }
+
+    let window = repo.read_text(base, "src/Greetings.App/GreeterWindow.cs")
+    if not window.contains("WindowDecorations.None") {
+        problems.append("src/Greetings.App/GreeterWindow.cs: the window asks for decorations")
+    }
+    if window.contains("ExtendClientAreaToDecorationsHint = true") {
+        problems.append("src/Greetings.App/GreeterWindow.cs: the extended client area draws the hover chrome")
+    }
+    if window.contains("WindowState.FullScreen") {
+        problems.append("src/Greetings.App/GreeterWindow.cs: fullscreen brings back the hover chrome")
+    }
+    if not window.contains("CanResize = false") {
+        problems.append("src/Greetings.App/GreeterWindow.cs: the window can be resized")
+    }
+
+    let ownership = repo.read_text(base, "src/Greetings.Daemon/VtOwnership.cs")
+    for expected in ["0x5602", "0x5605", "0x4B3A", "0x4B3B", "ProcessMode", "Reclaim", "ConsoleMode", "Silence"] {
+        if not ownership.contains(expected) {
+            problems.append("src/Greetings.Daemon/VtOwnership.cs: missing `{expected}`")
+        }
+    }
+    let login = repo.read_text(base, "src/Greetings.Daemon/LoginLoop.cs")
+    for expected in ["OnFramePresented", "WaitForSessionRecord", "ReclaimGraphics", "first_frame"] {
+        if not login.contains(expected) {
+            problems.append("src/Greetings.Daemon/LoginLoop.cs: missing `{expected}`")
+        }
+    }
+    if not repo.read_text(base, "src/Greetings.Core/Greetd/GreetdProtocol.cs").contains("frame_presented") {
+        problems.append("src/Greetings.Core/Greetd/GreetdProtocol.cs: the frame ack is missing")
+    }
+    let pam = repo.read_text(base, "src/Greetings.Daemon/LibPamAuthenticator.cs")
+    for expected in ["pam_start", "pam_authenticate", "pam_open_session", "ServiceName = \"greetings\""] {
+        if not pam.contains(expected) {
+            problems.append("src/Greetings.Daemon/LibPamAuthenticator.cs: missing `{expected}`")
+        }
+    }
+    let launcher = repo.read_text(base, "src/Greetings.Daemon/SessionExecutor.cs")
+    for expected in ["setsid", "setuid", "execve"] {
+        if not launcher.contains(expected) {
+            problems.append("src/Greetings.Daemon/SessionExecutor.cs: missing `{expected}`")
+        }
+    }
+    let worker = repo.read_text(base, "src/Greetings.Daemon/WorkerSessionHost.cs")
+    for expected in ["/proc/self/exe", "--session-worker"] {
+        if not worker.contains(expected) {
+            problems.append("src/Greetings.Daemon/WorkerSessionHost.cs: missing `{expected}`")
+        }
+    }
+    if not repo.read_text(base, "src/Greetings.Daemon/WorkerSpawn.cs").contains("posix_spawn") {
+        problems.append("src/Greetings.Daemon/WorkerSpawn.cs: the worker is not spawned")
+    }
+    let notifier = repo.read_text(base, "src/Greetings.Daemon/ServiceNotifier.cs")
+    for expected in ["WATCHDOG=1", "READY=1"] {
+        if not notifier.contains(expected) {
+            problems.append("src/Greetings.Daemon/ServiceNotifier.cs: missing `{expected}`")
+        }
+    }
+    let clock = repo.read_text(base, "src/Greetings.App/Input/EvdevClock.cs")
+    for expected in ["0x400445a0", "Monotonic"] {
+        if not clock.contains(expected) {
+            problems.append("src/Greetings.App/Input/EvdevClock.cs: missing `{expected}`")
+        }
+    }
+    let sessions = repo.read_text(base, "src/Greetings.Daemon/LogindSessionState.cs")
+    for expected in ["/run/systemd/sessions", "VTNR"] {
+        if not sessions.contains(expected) {
+            problems.append("src/Greetings.Daemon/LogindSessionState.cs: missing `{expected}`")
+        }
+    }
+    let manager = repo.read_text(base, "src/Greetings.Daemon/GdmManagerService.cs")
+    for expected in ["org.gnome.DisplayManager", "OpenReauthenticationChannel", "org.freedesktop.DBus.Properties"] {
+        if not manager.contains(expected) {
+            problems.append("src/Greetings.Daemon/GdmManagerService.cs: missing `{expected}`")
+        }
+    }
+    let properties = repo.read_text(base, "src/Greetings.Daemon/GdmManagerProperties.cs")
+    for expected in ["org.gnome.DisplayManager.Manager", "51.2"] {
+        if not properties.contains(expected) {
+            problems.append("src/Greetings.Daemon/GdmManagerProperties.cs: missing `{expected}`")
+        }
+    }
+    let verifier = repo.read_text(base, "src/Greetings.Daemon/GdmVerifierServer.cs")
+    for expected in ["org.gnome.DisplayManager.UserVerifier", "BeginVerificationForUser", "SecretInfoQuery", "gdm-switchable-auth", "NotSupported"] {
+        if not verifier.contains(expected) {
+            problems.append("src/Greetings.Daemon/GdmVerifierServer.cs: missing `{expected}`")
+        }
+    }
+    let gio = repo.read_text(base, "src/Greetings.Daemon/LibGio.cs")
+    for expected in [
+        "libgio-2.0.so.0",
+        "g_credentials_get_unix_user",
+        "g_dbus_server_new_sync",
+        "VariantGetString(IntPtr value, IntPtr length)",
+        "ConnectionClose(IntPtr connection, IntPtr cancellable, IntPtr callback, IntPtr userData)",
+    ] {
+        if not gio.contains(expected) {
+            problems.append("src/Greetings.Daemon/LibGio.cs: missing `{expected}`")
+        }
+    }
+
+    let unit = repo.read_text(base, "packaging/systemd/greetingsd.service")
+    for expected in [
+        "ExecStart=/usr/lib/greetings/greetingsd",
+        "OnFailure=plymouth-quit.service",
+        "Restart=always",
+        "WatchdogSec=10",
+        "Type=notify",
+        "Alias=display-manager.service",
+        "Conflicts=plymouth-quit.service getty@tty1.service",
+    ] {
+        if not unit.contains(expected) {
+            problems.append("packaging/systemd/greetingsd.service: missing `{expected}`")
+        }
+    }
+    let login_loop = repo.read_text(base, "src/Greetings.Daemon/LoginLoop.cs")
+    for expected in ["QuitPlymouth", "\"quit\", \"--retain-splash\"", "terminal.Reclaim()"] {
+        if not login_loop.contains(expected) {
+            problems.append("src/Greetings.Daemon/LoginLoop.cs: missing `{expected}`")
+        }
+    }
+    for forbidden in ["greetd", "cage", "sh -c", "/bin/sh"] {
+        if unit.contains(forbidden) {
+            problems.append("packaging/systemd/greetingsd.service: `{forbidden}` does not belong here")
+        }
+    }
+
+    let console_unit = repo.read_text(base, "packaging/systemd/greetings-console.service")
+    for expected in ["--release-vt /dev/tty1", "WantedBy=shutdown.target", "Before=shutdown.target"] {
+        if not console_unit.contains(expected) {
+            problems.append("packaging/systemd/greetings-console.service: missing `{expected}`")
+        }
+    }
+
+    let pam_service = repo.read_text(base, "packaging/pam.d/greetings")
+    for expected in [
+        "pam_nologin.so",
+        "pam_gnome_keyring.so",
+        "pam_loginuid.so",
+        "pam_env.so readenv=1 envfile=/etc/default/locale",
+        "@include common-session",
+    ] {
+        if not pam_service.contains(expected) {
+            problems.append("packaging/pam.d/greetings: missing `{expected}`")
+        }
+    }
+
+    let rule = repo.read_text(base, "packaging/polkit/50-greetings.rules")
+    let grants = rule.split("polkit.Result.YES").length() - 1
+    if grants != 1 {
+        problems.append("packaging/polkit/50-greetings.rules: {grants} grants, expected the logind power actions only")
+    }
+    let flat = rule.split("\n").join("").split("\r").join("").split("\t").join("").split(" ").join("")
+    if not flat.contains("if((action.id==\"org.freedesktop.login1.reboot\"||action.id==\"org.freedesktop.login1.power-off\"||action.id==\"org.freedesktop.login1.reboot-multiple-sessions\"||action.id==\"org.freedesktop.login1.power-off-multiple-sessions\")&&subject.user==\"greetings\")") {
+        problems.append("packaging/polkit/50-greetings.rules: the power grant is not exactly the reviewed one")
+    }
+
+    for retired in [
+        "packaging/systemd/greetd.toml",
+        "packaging/systemd/greetd-dropin.conf",
+        "packaging/systemd/greetings-vt.service",
+        "packaging/systemd/greetings-vt-claim.service",
+    ] {
+        if repo.exists(base, retired) {
+            problems.append("{retired}: greetd and the terminal units are retired")
+        }
+    }
+    return problems
+}

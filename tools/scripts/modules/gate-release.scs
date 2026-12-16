@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-release — the signed tag binds the version to the artefact.
+
+import "./repo.scs" as repo
+import "./versions.scs" as versions
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let tag = options["tag"].trim_whitespace()
+    if tag == "" {
+        return ["--tag <vX.Y.Z> is required"]
+    }
+
+    let changelog = repo.read_text(base, "packaging/debian/changelog")
+    let lines = changelog.split("\n")
+    if lines.length() == 0 {
+        return ["packaging/debian/changelog is empty"]
+    }
+
+    let parts = lines[0].split("(")
+    if parts.length() < 2 {
+        return ["packaging/debian/changelog has no version"]
+    }
+    let closing = parts[1].split(")")
+    let debian_version = closing[0].trim_whitespace()
+    let version_parts = debian_version.split("-")
+    let version = version_parts[0]
+    if not versions.is_release_version(version) {
+        return ["`{debian_version}` is not an X.Y.Z Debian version"]
+    }
+
+    let mutable problems: list<string> = []
+    if tag != "v{version}" {
+        problems.append("tag `{tag}` does not match the changelog version `v{version}`")
+    }
+
+    match repo.git(base, ["rev-parse", "--verify", "--quiet", "refs/tags/{tag}"], repo.tool_environment()) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                problems.append("tag `{tag}` does not exist; the owner signs it before the artefact")
+            }
+        }
+        error(failure) => {
+            problems.append("git rev-parse: {failure.kind}")
+        }
+    }
+
+    if problems.length() > 0 {
+        return problems
+    }
+
+    match repo.git(base, ["verify-tag", tag], repo.tool_environment()) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                let detail = repo.tail("{completed.standard_error}{completed.standard_output}", 1)
+                problems.append("`{tag}` is not signed: {detail}")
+            }
+        }
+        error(failure) => {
+            problems.append("git verify-tag: {failure.kind}")
+        }
+    }
+
+    match repo.git(base, ["merge-base", "--is-ancestor", tag, "main"], repo.tool_environment()) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                problems.append("`{tag}` is not on main")
+            }
+        }
+        error(failure) => {
+            problems.append("git merge-base: {failure.kind}")
+        }
+    }
+
+    if not repo.exists(base, "artifacts/greetings_{debian_version}_amd64.deb") {
+        problems.append("artifacts/greetings_{debian_version}_amd64.deb is missing")
+    }
+
+    match repo.git(base, ["status", "--porcelain"], repo.tool_environment()) {
+        ok(completed) => {
+            if completed.standard_output.trim_whitespace() != "" {
+                problems.append("the tree is dirty; the artefact cannot be bound to `{tag}`")
+            }
+        }
+        error(failure) => {
+            problems.append("git status: {failure.kind}")
+        }
+    }
+
+    return problems
+}

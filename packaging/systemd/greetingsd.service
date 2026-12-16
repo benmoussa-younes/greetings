@@ -1,0 +1,32 @@
+[Unit]
+Description=Greetings login daemon
+After=plymouth-start.service systemd-user-sessions.service getty@tty1.service
+Conflicts=plymouth-quit.service getty@tty1.service
+Before=display-manager.service
+OnFailure=plymouth-quit.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=10
+ExecStartPre=-/usr/bin/pkill -9 -u greetings greetings
+ExecStart=/usr/lib/greetings/greetingsd
+Restart=always
+RestartSec=1
+TTYPath=/dev/tty1
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+CapabilityBoundingSet=~CAP_SYS_RAWIO CAP_SYS_BOOT CAP_SYS_MODULE CAP_MAC_ADMIN CAP_MAC_OVERRIDE CAP_SYS_PACCT CAP_LINUX_IMMUTABLE
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-input rw
+DeviceAllow=/dev/tty1 rw
+DeviceAllow=/dev/tty rw
+DeviceAllow=/dev/console rw
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target
+Alias=display-manager.service

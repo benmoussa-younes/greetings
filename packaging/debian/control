@@ -1,0 +1,26 @@
+Source: greetings
+Section: admin
+Priority: optional
+Maintainer: Younes Benmoussa <younes.benmoussa@bit-crafts.com>
+Build-Depends: debhelper-compat (= 13), dotnet-sdk-10.0
+Standards-Version: 4.7.0
+Homepage: https://github.com/benmoussa-younes/greetings
+Rules-Requires-Root: no
+
+Package: greetings
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, systemd, adduser
+Suggests: gdm3
+Description: graphical login manager for Debian with a Greetings daemon
+ Greetings is a small login manager: a full-screen Avalonia greeter drawn
+ directly on DRM/KMS, and a root daemon that owns the greeter terminal,
+ authenticates through PAM and starts the GNOME session on its own terminal.
+ .
+ The greeter is unprivileged and never elevates: the daemon passes it the
+ card, the input devices and the terminal, the typed value travels only over a
+ private root-owned socket to PAM, and the session runs as the account.
+ .
+ The binaries require an x86-64-v3 processor (Haswell, 2013 or later).
+ .
+ The package installs the greetings user, the daemon unit, the PAM service and
+ it disables gdm.service. GDM stays installed and remains the fallback.

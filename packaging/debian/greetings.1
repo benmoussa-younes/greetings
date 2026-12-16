@@ -1,0 +1,81 @@
+.TH GREETINGS 1 "December 2026" "Greetings 0.1.0" "User commands"
+.SH NAME
+greetings \- the graphical greeter of the Greetings login manager
+.SH SYNOPSIS
+.B greetings
+.RB [ \-\-version ]
+.RB [ \-\-help ]
+.SH DESCRIPTION
+.B greetings
+is the full-screen greeter. The root daemon
+.B greetingsd
+starts it in place of a display manager, owns tty1, authenticates the operator
+through PAM in a per-attempt worker process, and starts the GNOME session on
+the same tty1 when authentication succeeds.
+.PP
+The window shows the clock, the uptime, the load average, the memory and the
+battery of the host, and the accounts that may log in, by display name. A
+successful authentication starts the session and the daemon pauses the
+greeter until the session ends; a failure shows the error, clears the password
+field and keeps the greeter running.
+.PP
+By default the greeter is started by the daemon with
+.BR \-\-devices ,
+receiving the DRM card, the input devices and the terminal over the root-owned
+socket, and drawing directly on DRM/KMS.
+.SH OPTIONS
+.TP
+.B \-\-version
+Print the version and the licence.
+.TP
+.B \-\-self-test
+Run the display-free self-test: the IPC codec and the branding mapping.
+.TP
+.B \-\-diagnose-auth \fIaccount\fR [\fB\-\-socket\fR \fIpath\fR]
+Trace one IPC exchange with the daemon for one account.
+.TP
+.B \-\-devices \fIsocket\fR
+Take the DRM card, the input devices and the terminal from
+.B greetingsd
+over the root-owned socket (default
+.IR /run/greetings/greetings.sock )
+and draw on DRM/KMS without a compositor.
+.TP
+.B \-\-drm \fIcard\fR [\fB\-\-events\fR \fIa,b\fR]
+Draw on a DRM/KMS card directly, with the given input devices (default
+.IR /dev/dri/card0 ).
+.TP
+.B \-\-claim-vt \fIdevice\fR
+Keep a virtual terminal in graphics mode. Needs root.
+.TP
+.B \-\-release-vt \fIdevice\fR
+Give the text console back on that terminal. Needs root.
+.TP
+.B \-\-vt-mode \fIdevice\fR
+Print `text` or `graphics`, the console mode the kernel holds for that terminal,
+and change nothing. Reading a terminal needs root.
+.TP
+.B \-\-help
+Print the usage.
+.SH ENVIRONMENT
+.TP
+.I GREETD_SOCK
+The IPC socket, set by the daemon for the greeter
+.RI ( /run/greetings/greetd.sock ).
+Without it, the greeter falls back to the same path.
+.SH FILES
+.TP
+.I /etc/bitcrafts/greetings/config.json
+The branding: title, background, logo and colours. Optional; the embedded
+defaults apply when it is absent or malformed.
+.TP
+.I /etc/pam.d/greetings
+The PAM service the daemon authenticates through, modelled on Debian's
+gdm-password.
+.TP
+.I /var/lib/greetings/last-session/
+The session last used, one owner-only file per account.
+.SH SEE ALSO
+.BR pam (8),
+.BR systemd-logind (8),
+.BR console_codes (4)

@@ -1,0 +1,30 @@
+Greetings
+Copyright (C) 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The source of this release is the repository at
+https://github.com/benmoussa-younes/greetings and the corresponding release
+archive.
+
+The product consumes Core as source at the tag pinned in CORE_VERSION. Core is
+Copyright (C) 2026 Younes BENMOUSSA and is licensed under the GNU Lesser General
+Public License, version 3 or later. Its source is available at
+https://github.com/benmoussa-younes/core, and the pinned release archive is
+attached to its GitHub release.
+
+The default branding assets (src/Greetings.App/Assets/logo.png and
+background.png, installed under /usr/share/bitcrafts/greetings/) are
+Copyright (C) 2026 Younes BENMOUSSA and licensed under GPL-2.0-or-later. The
+combined product is distributed under GPL-3.0-or-later.
+
+The third-party components linked by the product are listed in THIRD-PARTY;
+their licence texts are in LICENSES/ in the source tree and in
+/usr/share/doc/greetings/ in the Debian package.

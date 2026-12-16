@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./sbom.scs" as sbom
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let manifest = repo.read_text(base, "packaging/DEPENDENCIES")
+    for required in ["Core\t", "Avalonia\t", "SkiaSharp\t", "HarfBuzzSharp\t", "Tmds.DBus.Protocol\t", "gnome-session\t", "libpam-gnome-keyring\t"] {
+        if not manifest.contains(required) {
+            return ["sbom: packaging/DEPENDENCIES misses {required}"]
+        }
+    }
+    let rendered = match sbom.render(manifest) {
+        ok(text) => text
+        error(reason) => {
+            return ["sbom: {reason}"]
+        }
+    }
+    let current = repo.read_text(base, "packaging/greetings-dependencies.spdx")
+    if current != rendered {
+        return ["sbom: packaging/greetings-dependencies.spdx is stale; run scripts run tools/sbom.scs"]
+    }
+    return []
+}

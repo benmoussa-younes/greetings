@@ -1,0 +1,349 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Core.Results;
+using Greetings.App.Input;
+using Greetings.Core.Branding;
+
+namespace Greetings.App.Views;
+
+public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyboard
+{
+    private bool _rendering;
+
+    public GreeterView()
+    {
+        InitializeComponent();
+        DataContext = GreeterSnapshot.Empty;
+        PasswordBox.KeyDown += OnPasswordKeyDown;
+        SignInButton.Click += OnSignInClick;
+        RestartButton.Click += OnRestartClick;
+        PowerOffButton.Click += OnPowerOffClick;
+        ConfirmButton.Click += OnConfirmClick;
+        CancelButton.Click += OnCancelClick;
+        UserList.SelectionChanged += OnUserSelectionChanged;
+        CardBorder.PointerPressed += OnCardPressed;
+        RevealButton.Click += OnRevealClick;
+    }
+
+    public string Password => PasswordBox.Text ?? string.Empty;
+
+    public event Action? PasswordSubmitted;
+
+    public event Action? PasswordChanged;
+
+    public event Action<string>? UserSelected;
+
+    public event Action<string>? CommandInvoked;
+
+    public void ApplyBranding(BrandingConfig branding, Bitmap logo, Bitmap? badge = null)
+    {
+        ArgumentNullException.ThrowIfNull(branding);
+        ArgumentNullException.ThrowIfNull(logo);
+
+        Resources["GreeterText"] = Brush(branding.Text);
+        Resources["GreeterAccent"] = Brush(branding.Accent);
+        Resources["GreeterOnAccent"] = new SolidColorBrush(Contrasting(branding.Accent));
+        LogoImage.Source = logo;
+        ApplyFooter(branding.Footer);
+        if (badge is not null)
+        {
+            BadgeImage.Source = badge;
+        }
+    }
+
+    public void Render(GreeterSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        _rendering = true;
+        try
+        {
+            DataContext = snapshot;
+            SelectAccount(snapshot.SelectedUser);
+        }
+        finally
+        {
+            _rendering = false;
+        }
+    }
+
+    private DispatcherTimer? _busyTimer;
+
+    private double _busyAngle;
+
+    public void SetBusy(bool busy)
+    {
+        if (busy)
+        {
+            _busyTimer ??= CreateBusyTimer();
+            _busyTimer.Start();
+            SpinBusy();
+            return;
+        }
+
+        _busyTimer?.Stop();
+        _busyAngle = 0;
+        if (BusySpinner.RenderTransform is RotateTransform rotation)
+        {
+            rotation.Angle = 0;
+        }
+    }
+
+    internal void SetHover(string? name)
+    {
+        foreach (var button in new[] { SignInButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton })
+        {
+            button.Classes.Set("hover", button.Name == name);
+        }
+    }
+
+    private DispatcherTimer CreateBusyTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
+        timer.Tick += (_, _) => SpinBusy();
+        return timer;
+    }
+
+    private void SpinBusy()
+    {
+        _busyAngle = (_busyAngle + 30) % 360;
+        if (BusySpinner.RenderTransform is RotateTransform rotation)
+        {
+            rotation.Angle = _busyAngle;
+        }
+    }
+
+    public void ShowError(CoreError error) => ArgumentNullException.ThrowIfNull(error);
+
+    public void ClearPassword()
+    {
+        PasswordBox.Text = string.Empty;
+        SetReveal(false);
+    }
+
+    private void ApplyFooter(string footer)
+    {
+        var separator = footer.IndexOf(" - ", StringComparison.Ordinal);
+        if (separator > 0)
+        {
+            EditionText.Text = footer[..separator];
+            EditionDetailText.Text = footer[(separator + 1)..];
+            return;
+        }
+
+        EditionText.Text = footer;
+        EditionDetailText.Text = string.Empty;
+    }
+
+    private void OnRevealClick(object? sender, RoutedEventArgs e)
+    {
+        SetReveal(PasswordBox.PasswordChar != '\0');
+        FocusPassword();
+    }
+
+    private void SetReveal(bool reveal)
+    {
+        PasswordBox.PasswordChar = reveal ? '\0' : '●';
+        RevealButton.Content = reveal ? "Hide" : "Show";
+    }
+
+    public void SetCapsLock(bool enabled) => CapsLockText.IsVisible = enabled;
+
+    public void FocusPassword() => PasswordBox.Focus();
+
+    internal event Action? HandoverStarted;
+
+    internal event Action? HandoverReset;
+
+    public async Task FadeOutAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+    {
+        HandoverStarted?.Invoke();
+        var total = Math.Max(0, duration.TotalMilliseconds);
+        if (total <= 0.0)
+        {
+            HandoverContent.Opacity = 0;
+            return;
+        }
+
+        var steps = Math.Max(1, (int)Math.Ceiling(total / 16.0));
+        var stepDelay = TimeSpan.FromMilliseconds(total / steps);
+        for (var step = 1; step <= steps; step++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            HandoverContent.Opacity = 1 - ((double)step / steps);
+            await Task.Delay(stepDelay, cancellationToken).ConfigureAwait(true);
+        }
+
+        HandoverContent.Opacity = 0;
+        await Task.Delay(TimeSpan.FromMilliseconds(32), cancellationToken).ConfigureAwait(true);
+    }
+
+    public void ResetHandover()
+    {
+        HandoverReset?.Invoke();
+        HandoverContent.Opacity = 1;
+        SetReveal(false);
+    }
+
+    public void Type(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        PasswordBox.Text = (PasswordBox.Text ?? string.Empty) + text;
+        PasswordBox.CaretIndex = PasswordBox.Text.Length;
+        PasswordChanged?.Invoke();
+    }
+
+    public void Backspace()
+    {
+        var text = PasswordBox.Text ?? string.Empty;
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        var boundary = LastTextElement(text);
+        PasswordBox.Text = text[..boundary];
+        PasswordBox.CaretIndex = PasswordBox.Text.Length;
+    }
+
+    private static int LastTextElement(string text)
+    {
+        var elements = StringInfo.GetTextElementEnumerator(text);
+        var start = 0;
+        while (elements.MoveNext())
+        {
+            start = elements.ElementIndex;
+        }
+
+        return start;
+    }
+
+    public void Submit()
+    {
+        if ((DataContext as GreeterSnapshot)?.HasConfirmation == true)
+        {
+            CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
+        }
+        else
+        {
+            PasswordSubmitted?.Invoke();
+        }
+    }
+
+    public void Navigate(GreeterKey key)
+    {
+        var snapshot = DataContext as GreeterSnapshot;
+        switch (key)
+        {
+            case GreeterKey.Up or GreeterKey.Down when snapshot is not null && snapshot.Users.Count > 1:
+                var users = snapshot.Users;
+                var current = Array.FindIndex(users.ToArray(), user => user.Name == snapshot.SelectedUser);
+                current = current < 0 ? 0 : current;
+                var step = key == GreeterKey.Up ? -1 : 1;
+                var next = (current + step + users.Count) % users.Count;
+                if (users[next].Name != snapshot.SelectedUser)
+                {
+                    UserSelected?.Invoke(users[next].Name);
+                }
+
+                break;
+            case GreeterKey.Escape:
+                if (snapshot?.HasConfirmation == true)
+                {
+                    CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
+                }
+                else
+                {
+                    ClearPassword();
+                }
+
+                break;
+        }
+    }
+
+    private static SolidColorBrush Brush(BrandingColor color) =>
+        new(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
+
+    private static Color Contrasting(BrandingColor color)
+    {
+        var luminance = (0.2126 * color.Red) + (0.7152 * color.Green) + (0.0722 * color.Blue);
+        return luminance > 140 ? Color.FromRgb(0x02, 0x0D, 0x09) : Color.FromRgb(0xFF, 0xFF, 0xFF);
+    }
+
+    private void SelectAccount(string? name)
+    {
+        var index = IndexOf<GreeterUserItem>(UserList, name, static user => user.Name);
+        if (UserList.SelectedIndex != index)
+        {
+            UserList.SelectedIndex = index;
+        }
+    }
+
+    private static int IndexOf<T>(ItemsControl list, string? name, Func<T, string> nameOf)
+        where T : class
+    {
+        if (name is null)
+        {
+            return -1;
+        }
+
+        var items = list.ItemsSource?.OfType<T>().ToArray() ?? [];
+        return Array.FindIndex(items, item => nameOf(item) == name);
+    }
+
+    private void OnCardPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!PasswordBox.IsFocused)
+        {
+            PasswordBox.Focus();
+        }
+    }
+
+    private void OnPasswordKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        Submit();
+    }
+
+    private void OnSignInClick(object? sender, RoutedEventArgs e) =>
+        CommandInvoked?.Invoke(GreeterCommandIds.Authenticate);
+
+    private void OnRestartClick(object? sender, RoutedEventArgs e) =>
+        CommandInvoked?.Invoke(GreeterCommandIds.Reboot);
+
+    private void OnPowerOffClick(object? sender, RoutedEventArgs e) =>
+        CommandInvoked?.Invoke(GreeterCommandIds.PowerOff);
+
+    private void OnConfirmClick(object? sender, RoutedEventArgs e) =>
+        CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
+
+    private void OnCancelClick(object? sender, RoutedEventArgs e) =>
+        CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
+
+    private void OnUserSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_rendering || UserList.SelectedItem is not GreeterUserItem user)
+        {
+            return;
+        }
+
+        UserSelected?.Invoke(user.Name);
+    }
+}

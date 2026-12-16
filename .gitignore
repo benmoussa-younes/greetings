@@ -1,0 +1,32 @@
+# Pinned core clone; the bootstrap recreates it.
+build-dependencies/
+
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+*.deb
+packaging/.debhelper/
+
+# Test output
+*.binlog
+TestResults/
+
+# Local planning: the roadmap and notes are never published.
+docs/
+
+# Local agent and editor state; the repository keeps one root AGENTS.md.
+.opencode/
+.agents/
+.vscode/
+.vs/
+.idea/
+*.user
+*.suo
+
+# OS
+.DS_Store
+
+# Local test and run markers
+run.pid

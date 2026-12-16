@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+namespace Greetings.Daemon;
+
+internal sealed record SessionRequest(
+    Account Account,
+    string Terminal,
+    IReadOnlyList<string> Environment,
+    IReadOnlyList<string> PamEnvironment);
+
+internal sealed record SessionDefinition(string Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> Environment)
+{
+    internal static SessionDefinition For(SessionRequest request, string command)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+
+        var environment = new List<string>();
+        Set(environment, $"HOME={request.Account.Home}");
+        Set(environment, $"USER={request.Account.Name}");
+        Set(environment, $"LOGNAME={request.Account.Name}");
+        Set(environment, $"SHELL={request.Account.Shell}");
+        Set(environment, $"PATH={DefaultPath}");
+        Set(environment, "XDG_SESSION_TYPE=wayland");
+        Set(environment, "XDG_SESSION_CLASS=user");
+        Set(environment, "XDG_SESSION_DESKTOP=gnome");
+        Set(environment, "XDG_CURRENT_DESKTOP=GNOME");
+        Set(environment, "GDK_BACKEND=wayland");
+        Set(environment, $"XDG_VTNR={VirtualTerminal(request.Terminal)}");
+        foreach (var variable in request.PamEnvironment)
+        {
+            Set(environment, variable);
+        }
+
+        foreach (var variable in request.Environment)
+        {
+            Set(environment, variable);
+        }
+
+        return new SessionDefinition(command, [command], environment);
+    }
+
+    private static void Set(List<string> environment, string variable)
+    {
+        if (variable.Length == 0)
+        {
+            return;
+        }
+
+        var name = variable.Split('=')[0];
+        var existing = environment.FindIndex(entry => entry.Split('=')[0] == name);
+        if (existing >= 0)
+        {
+            environment[existing] = variable;
+        }
+        else
+        {
+            environment.Add(variable);
+        }
+    }
+
+    private const string DefaultPath = "/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games";
+
+    internal static string VirtualTerminal(string terminal)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(terminal);
+
+        var name = terminal.StartsWith("/dev/", StringComparison.Ordinal) ? terminal["/dev/".Length..] : terminal;
+        return name.StartsWith("tty", StringComparison.Ordinal) ? name["tty".Length..] : name;
+    }
+}

@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./reuse.scs" as reuse
+
+function licence_mode_problems(base: path) -> list<string> {
+    if not repo.has_git(base) {
+        return []
+    }
+    match repo.git(base, ["ls-files", "-s", "--", "LICENSE"], repo.tool_environment()) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return ["LICENSE: git exit {completed.exit_code}"]
+            }
+            let entry = completed.standard_output.trim_whitespace()
+            if entry == "" {
+                return ["LICENSE: not in the index"]
+            }
+            if not entry.starts_with("100644 ") and not entry.starts_with("100755 ") {
+                return ["LICENSE is not a regular file: {entry}"]
+            }
+            return []
+        }
+        error(failure) => {
+            return ["LICENSE: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let mutable problems = reuse.lint_problems(base)
+    let gpl = repo.read_text(base, "LICENSES/GPL-3.0-or-later.txt")
+    if not gpl.contains("GNU GENERAL PUBLIC LICENSE") {
+        problems.append("LICENSES/GPL-3.0-or-later.txt does not carry the GPL text")
+    }
+    let root_licence = repo.read_text(base, "LICENSE")
+    if root_licence == "" or root_licence != gpl {
+        problems.append("LICENSE does not match LICENSES/GPL-3.0-or-later.txt")
+    }
+    if not repo.read_text(base, "REUSE.toml").contains("GPL-3.0-or-later") {
+        problems.append("REUSE.toml does not declare GPL-3.0-or-later")
+    }
+    for problem in licence_mode_problems(base) {
+        problems.append(problem)
+    }
+    return problems
+}

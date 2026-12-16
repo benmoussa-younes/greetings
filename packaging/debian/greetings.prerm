@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$1" = "remove" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl stop greetingsd.service || true
+        systemctl disable greetingsd.service || true
+        systemctl disable greetings-console.service || true
+    fi
+fi
+
+#DEBHELPER#

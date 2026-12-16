@@ -1,0 +1,49 @@
+# name	version	licence	source
+libc6	2.41-12+deb13u6	LGPL-2.1-or-later	https://sourceware.org/git/glibc.git
+libpam0g	1.7.0-5	BSD-3-Clause OR GPL-2.0-or-later	https://github.com/linux-pam/linux-pam/releases
+libpam-modules	1.7.0-5	BSD-3-Clause OR GPL-2.0-or-later	https://github.com/linux-pam/linux-pam/releases
+libpam-gnome-keyring	48.0-1	GPL-2.0-or-later	https://download.gnome.org/sources/gnome-keyring/
+gnome-session	48.0-1+deb13u1	GPL-2.0-or-later	https://download.gnome.org/sources/gnome-session/
+libdrm2	2.4.124-2	MIT	https://gitlab.freedesktop.org/mesa/drm
+libinput10	1.28.1-1+deb13u1	MIT	http://www.freedesktop.org/software/libinput/
+libfontconfig1	2.15.0-2.3	MIT	https://www.freedesktop.org/wiki/Software/fontconfig/
+libfreetype6	2.13.3+dfsg-1+deb13u2	FTL OR GPL-2.0-or-later	https://freetype.org
+libegl1	1.7.0-1+b2	MIT	https://www.freedesktop.org/wiki/Software/glvnd/
+libglib2.0-0t64	2.84.4-3~deb13u5	LGPL-2.1-or-later	https://download.gnome.org/sources/glib/
+libxkbcommon0	1.7.0-2	MIT	https://xkbcommon.org/
+systemd	257.13-1~deb13u1	LGPL-2.1-or-later	https://github.com/systemd/systemd
+acl	2.3.2-2+b1	GPL-2.0-or-later OR LGPL-2.1-or-later	https://savannah.nongnu.org/projects/acl
+adduser	3.152	GPL-2.0-or-later	https://salsa.debian.org/debian/adduser
+Core	0.4.2	LGPL-3.0-or-later	https://github.com/benmoussa-younes/core
+Avalonia	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Angle.Windows.Natives	2.1.27548.20260419	BSD-3-Clause	https://github.com/AvaloniaUI/angle
+Avalonia.BuildServices	12.0.0	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Desktop	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Fonts.Inter	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.FreeDesktop	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.FreeDesktop.AtSpi	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.HarfBuzz	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.LinuxFramebuffer	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Native	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Remote.Protocol	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Skia	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Themes.Fluent	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Wayland	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.Win32	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+Avalonia.X11	12.2.1	MIT	https://github.com/AvaloniaUI/Avalonia
+HarfBuzzSharp	8.3.1.3	MIT	https://github.com/mono/SkiaSharp
+HarfBuzzSharp.NativeAssets.Linux	8.3.1.3	MIT	https://github.com/mono/SkiaSharp
+HarfBuzzSharp.NativeAssets.WebAssembly	8.3.1.3	MIT	https://github.com/mono/SkiaSharp
+HarfBuzzSharp.NativeAssets.Win32	8.3.1.3	MIT	https://github.com/mono/SkiaSharp
+HarfBuzzSharp.NativeAssets.macOS	8.3.1.3	MIT	https://github.com/mono/SkiaSharp
+MicroCom.Runtime	0.11.7	MIT	https://github.com/kekekeks/MicroCom
+Microsoft.DotNet.ILCompiler	10.0.16	MIT	https://github.com/dotnet/runtime
+Microsoft.NET.ILLink.Tasks	10.0.16	MIT	https://github.com/dotnet/runtime
+NWayland	0.11.0	MIT	https://github.com/kekekeks/NWayland
+SkiaSharp	3.119.4	MIT	https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.Linux	3.119.4	MIT	https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.WebAssembly	3.119.4	MIT	https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.Win32	3.119.4	MIT	https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.macOS	3.119.4	MIT	https://github.com/mono/SkiaSharp
+Tmds.DBus.Protocol	0.95.2	MIT	https://github.com/tmds/Tmds.DBus
+runtime.linux-x64.Microsoft.DotNet.ILCompiler	10.0.16	MIT	https://github.com/dotnet/runtime

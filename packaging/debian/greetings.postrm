@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        if [ -e /usr/lib/systemd/system/gdm3.service ]; then
+            ln -sf /usr/lib/systemd/system/gdm3.service \
+                /etc/systemd/system/display-manager.service || true
+            echo "greetings: gdm.service is the display manager again." >&2
+        else
+            echo "greetings: no display manager is installed; install gdm3 before rebooting." >&2
+        fi
+    fi
+fi
+
+if [ "$1" = "purge" ]; then
+    rm -rf /var/lib/greetings /run/greetings
+    if getent passwd greetings >/dev/null 2>&1; then
+        deluser --system greetings >/dev/null 2>&1 || true
+    fi
+    if getent group greetings >/dev/null 2>&1; then
+        delgroup --system greetings >/dev/null 2>&1 || true
+    fi
+fi
+
+#DEBHELPER#

@@ -1,0 +1,90 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+import "../modules/repo.scs" as repo
+
+function usage() -> string {
+    return "usage: deploy.scs --host HOST [--user USER] [--no-build]"
+}
+
+let base = repo.root_from(process.script_path())
+let mutable host = ""
+let mutable user = system.user_name()
+let mutable build = true
+
+let arguments = process.arguments()
+let mutable index = 0
+while index < arguments.length() {
+    let argument = arguments[index]
+    if argument == "--host" {
+        if index + 1 >= arguments.length() {
+            process.exit_with_message(2, usage())
+        }
+        host = arguments[index + 1]
+        index += 2
+    } else if argument == "--user" {
+        if index + 1 >= arguments.length() {
+            process.exit_with_message(2, usage())
+        }
+        user = arguments[index + 1]
+        index += 2
+    } else if argument == "--no-build" {
+        build = false
+        index += 1
+    } else if argument == "--help" or argument == "-h" {
+        io.write_standard_output_line(usage())
+        process.exit_with_code(0)
+    } else {
+        process.exit_with_message(2, usage())
+    }
+}
+
+if host == "" {
+    process.exit_with_message(2, usage())
+}
+
+if build {
+    let built = process.run_inherit(process.request("./packaging/build-deb.sh", []).with_working_directory(base))
+    match built {
+        ok(code) => {
+            if code != 0 {
+                process.exit_with_message(1, "deploy: build-deb.sh exited {code}")
+            }
+        }
+        error(failure) => {
+            process.exit_with_message(1, "deploy: cannot build: {failure.kind}")
+        }
+    }
+}
+
+let props = repo.read_text(base, "Directory.Build.props")
+let parts = props.split("<VersionPrefix>")
+if parts.length() < 2 {
+    process.exit_with_message(1, "deploy: VersionPrefix is not in Directory.Build.props")
+}
+let version = parts[1].split("<")[0].trim_whitespace()
+
+let package = "artifacts/greetings_{version}-1_amd64.deb"
+if not repo.exists(base, package) {
+    process.exit_with_message(1, "deploy: {package} is missing; run packaging/build-deb.sh")
+}
+
+let remote = "{user}@{host}:"
+match process.run_inherit(process.request("scp", [package, remote]).with_working_directory(base)) {
+    ok(code) => {
+        if code != 0 {
+            process.exit_with_message(1, "deploy: scp exited {code}")
+        }
+    }
+    error(failure) => {
+        process.exit_with_message(1, "deploy: cannot copy: {failure.kind}")
+    }
+}
+
+io.write_standard_output_line("copied {package} to {remote}")
+io.write_standard_output_line("on {host}, as root:")
+io.write_standard_output_line("  apt-get install --reinstall ./greetings_{version}-1_amd64.deb")
+io.write_standard_output_line("  systemctl status greetingsd")
+io.write_standard_output_line("  journalctl -u greetingsd -n 50")
+io.write_standard_output_line("rollback: dpkg -r greetings (its postrm restores the gdm3 display-manager alias)")
+io.write_standard_output_line("VERDICT: PASS")

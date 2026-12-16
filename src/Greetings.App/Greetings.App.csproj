@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>greetings</AssemblyName>
+    <Description>The Avalonia greeter of the Greetings login manager.</Description>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <UseSizeOptimizedLinq>false</UseSizeOptimizedLinq>
+    <IlcDehydrate>false</IlcDehydrate>
+    <DebuggerSupport>false</DebuggerSupport>
+    <IlcInstructionSet>x86-64-v3</IlcInstructionSet>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Wayland" />
+    <PackageReference Include="Avalonia.LinuxFramebuffer" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Greetings.Core\Greetings.Core.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core/Core.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Platform.Linux/Core.Platform.Linux.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.UI/Core.UI.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Mvp/Core.Mvp.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Serialization/Core.Serialization.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.IO/Core.IO.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Greetings.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\background.png" />
+    <AvaloniaResource Include="Assets\logo.png" />
+    <AvaloniaResource Include="Assets\workstation-logo.png" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Headless domain and Linux adapters for Greetings: the greetd IPC protocol, the users and sessions of the host, the system status and the branding.</Description>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Greetings.Core.Tests" />
+    <InternalsVisibleTo Include="Greetings.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tmds.DBus.Protocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../build-dependencies/core/src/Core/Core.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Platform/Core.Platform.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Platform.Linux/Core.Platform.Linux.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.IO/Core.IO.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Mvp/Core.Mvp.csproj" />
+    <ProjectReference Include="../../build-dependencies/core/src/Core.Serialization/Core.Serialization.csproj" />
+  </ItemGroup>
+</Project>

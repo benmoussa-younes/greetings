@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    io.write_standard_error_line("profile: advisory; no capture configured")
+    return []
+}

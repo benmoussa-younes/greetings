@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+
+function binary(directory: string, name: string) -> path {
+    return (directory + "/" + name).to_path()
+}
+
+function publish(base: path, label: string, project: string, output: string, executable: string, options: map<string, string>) -> list<string> {
+    let target = binary(output, executable)
+    if options["no_build"] == "1" and filesystem.path_exists(target) {
+        return []
+    }
+    match process.run(process.request("rm", ["-rf", output]).with_working_directory(base)) {
+        ok(_) => {
+        }
+        error(failure) => {
+            return ["{label}: cannot clean {output}: {failure.kind}"]
+        }
+    }
+    match process.run(process.request("dotnet", ["publish", project, "-c", "Release", "-r", "linux-x64", "-m:1", "-p:DebugType=none", "-o", output]).with_working_directory(base).with_environment(repo.tool_environment())) {
+        ok(completed) => {
+            let mutable ilc = 0
+            for line in completed.standard_output.split("\n") {
+                if line.contains("ILC: ") {
+                    ilc += 1
+                }
+            }
+            if completed.exit_code == 0 and ilc == 0 {
+                return []
+            }
+            return ["{label}: exit {completed.exit_code}, {ilc} ILC lines"]
+        }
+        error(failure) => {
+            return ["{label}: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+function self_test(label: string, directory: string, request: run_request) -> list<string> {
+    match process.run(request.with_working_directory(directory.to_path()).with_environment(repo.tool_environment())) {
+        ok(completed) => {
+            if completed.exit_code == 0 and completed.standard_output.contains("SELF-TEST PASS") {
+                return []
+            }
+            return ["{label}: exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}"]
+        }
+        error(failure) => {
+            return ["{label}: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+function response_file(label: string, base: path, relative: string) -> list<string> {
+    let content = repo.read_text(base, relative)
+    if content == "" {
+        return ["{label}: missing {relative}"]
+    }
+    if not content.contains("--instruction-set:x86-64-v3") {
+        return ["{label}: {relative} lacks --instruction-set:x86-64-v3"]
+    }
+    return []
+}
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let root = repo.temp_root() + "/opencode/" + base.base_name() + "/aot"
+    let app_directory = root + "/app"
+
+    let app_problems = publish(base, "aot publish (app)", "src/Greetings.App/Greetings.App.csproj", app_directory, "greetings", options)
+    if app_problems.length() > 0 {
+        return app_problems
+    }
+    let mutable problems: list<string> = []
+    for problem in self_test("aot self-test (app)", app_directory, process.request("./greetings", ["--self-test"])) {
+        problems.append(problem)
+    }
+    for problem in response_file("aot response (app)", base, "src/Greetings.App/obj/Release/net10.0/linux-x64/native/greetings.ilc.rsp") {
+        problems.append(problem)
+    }
+
+    let daemon_directory = root + "/daemon"
+    for problem in publish(base, "aot publish (daemon)", "src/Greetings.Daemon/Greetings.Daemon.csproj", daemon_directory, "greetingsd", options) {
+        problems.append(problem)
+    }
+    for problem in self_test("aot self-test (daemon)", daemon_directory, process.request("./greetingsd", ["--self-test"])) {
+        problems.append(problem)
+    }
+    for problem in response_file("aot response (daemon)", base, "src/Greetings.Daemon/obj/Release/net10.0/linux-x64/native/greetingsd.ilc.rsp") {
+        problems.append(problem)
+    }
+    return problems
+}

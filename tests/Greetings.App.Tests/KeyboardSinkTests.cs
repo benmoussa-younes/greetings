@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Avalonia.Controls;
+using Greetings.App.Input;
+using Greetings.App.Views;
+
+namespace Greetings.App.Tests;
+
+public sealed class KeyboardSinkTests
+{
+    [Fact]
+    public async Task Typing_backspace_and_submit_drive_the_password_field()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var submitted = 0;
+                view.PasswordSubmitted += () => submitted += 1;
+
+                view.Type("a");
+                view.Type("é");
+                Assert.Equal("aé", view.Password);
+
+                view.Backspace();
+                Assert.Equal("a", view.Password);
+
+                view.Backspace();
+                view.Backspace();
+                Assert.Equal(string.Empty, view.Password);
+
+                view.Submit();
+                Assert.Equal(1, submitted);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Backspace_removes_a_whole_text_element()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Type("a😀");
+                Assert.Equal("a😀", view.Password);
+
+                view.Backspace();
+                Assert.Equal("a", view.Password);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void The_event_decoder_reads_press_release_and_repeat()
+    {
+        Assert.Equal(
+            (KeyboardBackend.EventKey, (ushort)30, 1),
+            KeyboardBackend.Decode(Event(KeyboardBackend.EventKey, 30, 1), 0));
+        Assert.Equal(
+            (KeyboardBackend.EventKey, (ushort)30, 0),
+            KeyboardBackend.Decode(Event(KeyboardBackend.EventKey, 30, 0), 0));
+        Assert.Equal(
+            (KeyboardBackend.EventKey, (ushort)30, 2),
+            KeyboardBackend.Decode(Event(KeyboardBackend.EventKey, 30, 2), 0));
+    }
+
+    [Fact]
+    public void A_repeat_posts_one_more_backspace_only_for_the_backspace_key()
+    {
+        var backspaces = 0;
+        var backend = new KeyboardBackend([], () => new RecordingKeyboard(() => backspaces += 1), action => action());
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, KeyboardBackend.BackspaceCode, 2), 0);
+        Assert.Equal(1, backspaces);
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 30, 2), 0);
+        Assert.Equal(1, backspaces);
+    }
+
+    [Fact]
+    public async Task Up_and_down_choose_the_neighbouring_accounts()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var snapshot = GreeterSnapshot.Empty with
+                {
+                    Users = [new GreeterUserItem("alice", "Alice"), new GreeterUserItem("bob", "Bob")],
+                    SelectedUser = "alice",
+                };
+                view.Render(snapshot);
+                var selected = new List<string>();
+                view.UserSelected += name =>
+                {
+                    selected.Add(name);
+                    view.Render(snapshot with { SelectedUser = name });
+                };
+
+                view.Navigate(GreeterKey.Down);
+                Assert.Equal("bob", Assert.Single(selected));
+
+                view.Navigate(GreeterKey.Up);
+                Assert.Equal("alice", selected[1]);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Escape_clears_the_field_and_cancels_a_confirmation()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Type("typed");
+                view.Navigate(GreeterKey.Escape);
+                Assert.Equal(string.Empty, view.Password);
+
+                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+                view.Navigate(GreeterKey.Escape);
+                Assert.Equal([GreeterCommandIds.Cancel], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_confirms_when_a_confirmation_is_shown()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var submitted = 0;
+                view.PasswordSubmitted += () => submitted += 1;
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+
+                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
+                view.Submit();
+
+                Assert.Equal(0, submitted);
+                Assert.Equal([GreeterCommandIds.Confirm], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_caps_lock_line_appears_when_reported()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Assert.False(view.CapsLockText.IsVisible);
+
+                view.SetCapsLock(true);
+                Assert.True(view.CapsLockText.IsVisible);
+
+                view.SetCapsLock(false);
+                Assert.False(view.CapsLockText.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task While_busy_the_sign_in_button_reads_signing_in_and_the_field_is_disabled()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Render(GreeterSnapshot.Empty with { Busy = true });
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                Assert.False(view.SignInButton.IsEnabled);
+                Assert.False(view.PasswordBox.IsEnabled);
+                Assert.Equal("Signing in…", view.SignInButton.Content);
+
+                view.Render(GreeterSnapshot.Empty with { Busy = false });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal("Sign in", view.SignInButton.Content);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private static byte[] Event(ushort type, ushort code, int value)
+    {
+        var buffer = new byte[24];
+        BitConverter.TryWriteBytes(buffer.AsSpan(16, 2), type);
+        BitConverter.TryWriteBytes(buffer.AsSpan(18, 2), code);
+        BitConverter.TryWriteBytes(buffer.AsSpan(20, 4), value);
+        return buffer;
+    }
+
+    private sealed class RecordingKeyboard(Action onBackspace) : IGreeterKeyboard
+    {
+        public void Type(string text)
+        {
+        }
+
+        public void Backspace() => onBackspace();
+
+        public void Submit()
+        {
+        }
+
+        public void Navigate(GreeterKey key)
+        {
+        }
+
+        public void SetCapsLock(bool enabled)
+        {
+        }
+    }
+}

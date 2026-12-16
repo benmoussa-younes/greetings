@@ -1,0 +1,153 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-14
+
+### Added
+
+- GitHub Actions CI and release workflows: licence check, workflow lint,
+  reusable gate on a clean runner, Debian package build and self-test,
+  signed-tag guard, source archive verification, SBOM, checksums, build
+  provenance attestation and release notes.
+- A real 1280x720 capture of the Greetings login screen in
+  `media/greeter-login.png`.
+- `greetingsd`, a root login daemon that owns tty1 (`VT_PROCESS` + `KD_GRAPHICS`,
+  echo off), grants the unprivileged greeter the DRM card, the input devices and
+  the terminal over the root:greetings socket `/run/greetings/greetings.sock`,
+  and speaks the greetd-compatible IPC on `/run/greetings/greetd.sock`.
+- PAM authentication in a per-attempt worker process, with the service
+  `packaging/pam.d/greetings` modelled on Debian's `gdm-password` (`nologin`,
+  the `common-*` stacks, `loginuid`, locale environment, gnome-keyring).
+- The same-VT handover: the GNOME session starts on the same tty1, the daemon
+  keeps the granted DRM file open, drops master, and the greeter's last frame
+  stays on screen until mutter draws — no console flash.
+- The GDM-compatible lock verifier: `greetingsd` serves
+  `org.gnome.DisplayManager` and hosts the private `UserVerifier` server, so
+  GNOME Shell's lock screen checks the unlock password through the same PAM
+  worker (the `greetings` PAM service), then unlocks the session through
+  logind.
+- `greetingsd.service`: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`,
+  `Conflicts=getty@tty1.service`, `Restart=always`,
+  `Alias=display-manager.service`; `greetings-console.service` returns tty1 to
+  the text console at shutdown and reboot.
+- Keyboard navigation with `Up`/`Down`/`Escape`, dead keys through the xkb
+  compose table, a Caps Lock indicator, and the XKB model, layout, variant and
+  options read from `/etc/default/keyboard`.
+- Display names (the GECOS field) in the account list.
+- The evdev keyboard backend and the absolute-touchpad pointer backend, drawing
+  directly on DRM/KMS (`greetings --devices`, `greetings --drm`).
+
+### Changed
+
+- The greeter is drawn directly on DRM/KMS instead of in a nested Wayland
+  compositor session.
+- The default branding assets are licensed under GPL-2.0-or-later; the
+  combined product remains GPL-3.0-or-later.
+- The greeter uses the shared brand system: the dark Verdant Signal tokens
+  (`#0E1815` paper, `#14231F` surface, `#10B981` accent, `#020D09` text on
+  accent), a cardless centred authentication column, the clock and title in the
+  top-left, status and battery in the top-right, and the power actions in the
+  bottom-right. The embedded logo is the flat Greetings mark and the default
+  background is the dark Tide wave.
+- The greeter shows the edition footer at the bottom left, with
+  `Workstation Edition` in large bold type, and the Workstation badge at the
+  bottom centre like GDM; both are configurable (`footer`, `badgePath`).
+- The sign-in column is a translucent brand card with an account avatar, a
+  labelled password field with a Show/Hide reveal control, a focus accent,
+  an inline alert banner and an arrowed Sign in button.
+- Deployment uses `apt-get install --reinstall`, never during a live session.
+- Rollback: `systemctl disable --now greetingsd`, restore the
+  `display-manager.service` symlink to `gdm3.service`,
+  `systemctl enable --now gdm`.
+
+### Fixed
+
+- The password placeholder keeps the brand text colour instead of the dark
+  default placeholder.
+- The daemon claims tty1 in graphics mode and quits Plymouth itself after the
+  claim, before spawning the greeter; the D-Bus verifier starts after the
+  greeter, so no text console appears between Plymouth and Greetings.
+- The daemon re-claims tty1 and disables echo after Plymouth quits and at
+  every session end, so logging out returns straight to the greeter and the
+  typed password never reaches the console.
+- The prerm stops and disables the daemon before the unit files are removed,
+  so a package removal leaves no dangling enable symlinks or running daemon;
+  purge also removes `/run/greetings`.
+- The greeter stays idle: the clock ticks on the minute boundary, the status
+  and battery line refreshes every 30 s, the focused password field keeps a
+  steady caret, and the Avalonia render timer runs on the UI thread; the VT
+  signal pump blocks on `signalfd`/`eventfd` instead of a 25 ms poll and the
+  verifier worker waits without a 200 ms timeout.
+- A malformed greetd request frame (a non-object JSON root or a non-string
+  type) now returns an error instead of terminating the daemon.
+- Session startup checks every privilege-drop step and refuses to exec when
+  `setsid`, `setgid`, `setgroups` or `setuid` fails.
+- The lock verifier checks that the terminal session belongs to the verified
+  account before unlocking, and a failed session creation clears the previous
+  session state.
+- The greeter starts through a self-exec `posix_spawn` helper instead of a
+  fork in the multithreaded daemon; spawned children reset the VT signal mask.
+- The same-VT handover waits for the paused greeter to actually stop instead
+  of sleeping a fixed 400 ms before dropping DRM master and starting the GNOME
+  session.
+- A successful login fades the greeter UI to the brand background and hides
+  the greeter pointer before the handover; the greeter restores both when the
+  session ends and returns.
+- The PAM session is opened while the greeter fades, before the DRM handover,
+  so the user manager starts in parallel with the transition.
+- VT release and acquire signals are consumed by a dedicated `sigtimedwait`
+  pump thread; `VT_SETMODE` and reclaim run on that long-lived thread.
+- The daemon checks `SO_PEERCRED` on both Unix sockets and only grants the DRM
+  card and terminal to the current greeter before a session starts.
+- `greetingsd.service` enables `ProtectKernelModules`, `ProtectKernelLogs` and
+  `ProtectClock`, drops unused capabilities from `CapabilityBoundingSet`, and
+  restricts devices (`DevicePolicy=closed` with DRM/input/tty/console allows)
+  and IP sockets (`IPAddressDeny=any`) in its cgroup.
+- The greeter keeps the Restart and Shut down hover state on the DRM pointer,
+  shows a more visible password field, and shows an indeterminate spinner while
+  signing in without darkening the primary button or the field.
+- The evdev readers timestamp events with `CLOCK_MONOTONIC`
+  (`EVIOCSCLOCKID`), the same clock as the resume gate, so the session's queued
+  keys and pointer events are dropped instead of replayed into the greeter.
+- The lock verifier completes through logind `UnlockSession`; the switchable
+  GDM auth service is declined so the password flow owns the lock.
+- A correct password typed while logind is preparing for sleep keeps the
+  session locked instead of unlocking before the suspend; if the suspend
+  starts between that check and the unlock, the daemon records the state again
+  and re-locks the session. The lock screen stays up and the session resumes
+  locked.
+- The greeter resumes after a logout/session end only after the VT is reclaimed
+  in graphics mode and the first frame is acknowledged; a resume clears the
+  stale field before the input gate opens and drops the first 250 ms of input.
+- The worker exit status is captured once, so the session ends with status 0
+  instead of `-1`.
+- The daemon starts the greeter after both sockets are bound and backs off
+  after an early exit.
+
+### Removed
+
+- greetd and cage from the design; the daemon now speaks the greetd-compatible
+  IPC itself.
+- `greetings-vt.service` and `greetings-vt-claim.service`; tty7 and the
+  console-mode re-assertion are gone, the daemon owns tty1 directly.
+- The session selector and the X11 session listing; the GNOME session on tty1 is
+  fixed.
+
+### Security
+
+- The package ships every third-party licence text, an accurate Debian
+  copyright file and an SBOM that covers the linked NuGet and Core components.
+- The diagnostic command no longer reports the password length or composition.
+- The typed password travels only over the root-owned socket to PAM, is masked
+  in the UI, and is never logged, written to disk or echoed.
+- The lock verifier checks the peer uid and only unlocks the running session
+  user's session after PAM succeeds.
+- The polkit rule grants the `greetings` user only the two logind power actions
+  and nothing else.
+
+[0.1.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.0

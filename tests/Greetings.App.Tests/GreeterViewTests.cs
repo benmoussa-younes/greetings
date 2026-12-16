@@ -1,0 +1,701 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Core.Results;
+using Greetings.App.Branding;
+using Greetings.App.Views;
+using Greetings.Core.Branding;
+
+namespace Greetings.App.Tests;
+
+public sealed class GreeterViewTests
+{
+    [Fact]
+    public async Task Every_field_of_the_snapshot_reaches_its_control()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+
+                Assert.Equal("Welcome", view.FindControl<TextBlock>("TitleText")!.Text);
+                Assert.Equal("09:05", view.FindControl<TextBlock>("ClockText")!.Text);
+                Assert.Equal("Saturday 12 December 2026", view.FindControl<TextBlock>("DateText")!.Text);
+                Assert.Equal(2, view.FindControl<ListBox>("UserList")!.ItemCount);
+                Assert.Null(view.FindControl<ComboBox>("SessionList"));
+                Assert.Equal("Load 0.50 · Up 2 h 05 min", view.FindControl<TextBlock>("StatusText")!.Text);
+                Assert.Equal("Battery 82 %", view.FindControl<TextBlock>("BatteryText")!.Text);
+                Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_banner_appears_only_when_a_message_is_published()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot(banner: "Authentication failed. Try again."));
+
+                var banner = view.FindControl<Border>("Banner")!;
+                Assert.True(banner.IsVisible);
+                Assert.Equal("Authentication failed. Try again.", view.FindControl<TextBlock>("BannerText")!.Text);
+
+                view.Render(Snapshot());
+
+                Assert.False(banner.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_password_field_masks_what_is_typed()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+
+                field.Text = "secret-value";
+
+                Assert.NotEqual('\0', field.PasswordChar);
+                Assert.Equal("secret-value", view.Password);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Typing_into_the_masked_field_keeps_the_real_characters()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                field.Focus();
+
+                window.KeyTextInput("s3cret-AZERTY");
+
+                Assert.Equal("s3cret-AZERTY", view.Password);
+                Assert.Equal("s3cret-AZERTY", field.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_sign_in_button_publishes_the_authenticate_command()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                string? command = null;
+                view.CommandInvoked += id => command = id;
+
+                view.FindControl<Button>("SignInButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal(GreeterCommandIds.Authenticate, command);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_in_the_password_field_submits_the_password()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var submitted = 0;
+                view.PasswordSubmitted += () => submitted += 1;
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+
+                field.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+
+                Assert.Equal(1, submitted);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task An_error_never_desynchronises_the_banner()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.ShowError(new CoreError("greetd.authentication_failed", "raw message"));
+                view.Render(Snapshot());
+
+                Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
+                Assert.True(string.IsNullOrEmpty(view.FindControl<TextBlock>("BannerText")!.Text));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Selecting_another_account_publishes_its_name()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                string? selected = null;
+                view.UserSelected += name => selected = name;
+                view.Render(Snapshot());
+
+                view.FindControl<ListBox>("UserList")!.SelectedIndex = 1;
+
+                Assert.Equal("bob", selected);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Rendering_a_selection_does_not_publish_it_back()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var selections = 0;
+                view.UserSelected += _ => selections += 1;
+
+                view.Render(Snapshot());
+
+                Assert.Equal(0, selections);
+                Assert.Equal(0, view.FindControl<ListBox>("UserList")!.SelectedIndex);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task An_idle_greeter_enables_the_sign_in_button()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+
+                Assert.True(view.FindControl<Button>("SignInButton")!.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_power_buttons_publish_their_commands()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += command => commands.Add(command);
+
+                view.FindControl<Button>("RestartButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("PowerOffButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal([GreeterCommandIds.Reboot, GreeterCommandIds.PowerOff], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_confirmation_row_asks_and_publishes_confirm_or_cancel()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += command => commands.Add(command);
+
+                view.Render(Snapshot());
+                Settle(window);
+                var card = view.FindControl<Border>("CardBorder")!;
+                var before = card.TranslatePoint(new Point(0, 0), view);
+
+                Assert.False(view.FindControl<Border>("Confirmation")!.IsVisible);
+                view.Render(Snapshot() with { Confirmation = "Shut down the machine?" });
+                Settle(window);
+
+                Assert.True(view.FindControl<Border>("Confirmation")!.IsVisible);
+                Assert.Equal("Shut down the machine?", view.FindControl<TextBlock>("ConfirmationText")!.Text);
+                Assert.Equal(before, card.TranslatePoint(new Point(0, 0), view));
+
+                view.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal([GreeterCommandIds.Confirm, GreeterCommandIds.Cancel], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_busy_greeter_disables_the_sign_in_button()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with { Busy = true });
+
+                Assert.False(view.FindControl<Button>("SignInButton")!.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_branding_sets_the_colours_and_the_logo()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                using var logo = BrandingAssets.LoadLogo(BrandingConfig.Default);
+                using var badge = BrandingAssets.LoadBadge(BrandingConfig.Default);
+                view.ApplyBranding(BrandingConfig.Default with { Accent = BrandingColor.FromRgb(0x11, 0x22, 0x33) }, logo.Image, badge.Image);
+
+                var accent = Assert.IsType<SolidColorBrush>(view.Resources["GreeterAccent"]);
+                Assert.Equal(Color.FromRgb(0x11, 0x22, 0x33), accent.Color);
+                Assert.NotNull(view.FindControl<Image>("LogoImage")!.Source);
+                Assert.NotNull(view.FindControl<Image>("BadgeImage")!.Source);
+                Assert.Equal("Workstation Edition", view.FindControl<TextBlock>("EditionText")!.Text);
+                Assert.Equal("- DEBIAN · SYSTEMD · WAYLAND · GNOME", view.FindControl<TextBlock>("EditionDetailText")!.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_reveal_button_toggles_masking_and_resets_with_the_password()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                var reveal = view.FindControl<Button>("RevealButton")!;
+                field.Text = "secret-value";
+
+                reveal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal('\0', field.PasswordChar);
+                Assert.Equal("Hide", reveal.Content);
+
+                reveal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal('●', field.PasswordChar);
+                Assert.Equal("Show", reveal.Content);
+
+                reveal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.ClearPassword();
+                Assert.Equal('●', field.PasswordChar);
+                Assert.Equal("Show", reveal.Content);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_battery_line_is_hidden_when_the_host_has_no_battery()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with { BatteryLine = null });
+
+                Assert.False(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
+                Assert.True(view.FindControl<TextBlock>("StatusText")!.IsVisible);
+
+                view.Render(Snapshot());
+
+                Assert.True(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_branding_picks_a_contrasting_foreground_for_the_accent()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                using var logo = BrandingAssets.LoadLogo(BrandingConfig.Default);
+                view.ApplyBranding(BrandingConfig.Default with { Accent = BrandingColor.FromRgb(0x10, 0xB9, 0x81) }, logo.Image);
+                Assert.Equal(
+                    Color.FromRgb(0x02, 0x0D, 0x09),
+                    Assert.IsType<SolidColorBrush>(view.Resources["GreeterOnAccent"]).Color);
+
+                view.ApplyBranding(BrandingConfig.Default with { Accent = BrandingColor.FromRgb(0x05, 0x2E, 0x16) }, logo.Image);
+                Assert.Equal(
+                    Color.FromRgb(0xFF, 0xFF, 0xFF),
+                    Assert.IsType<SolidColorBrush>(view.Resources["GreeterOnAccent"]).Color);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_busy_state_shows_the_spinner_without_darkening_the_controls()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with { Busy = true });
+                Settle(window);
+
+                var signIn = view.FindControl<Button>("SignInButton")!;
+                var presenter = signIn.GetVisualDescendants().OfType<ContentPresenter>().First();
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                var border = field.GetVisualDescendants().OfType<Border>().First(candidate => candidate.Name == "PART_BorderElement");
+
+                Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("BusySpinner")!.IsVisible);
+                Assert.Equal(1, signIn.Opacity);
+                Assert.Equal(1, field.Opacity);
+                Assert.Equal(Color.FromRgb(0x10, 0xB9, 0x81), Assert.IsType<SolidColorBrush>(presenter.Background).Color);
+                Assert.Equal(Color.FromRgb(0x02, 0x0D, 0x09), Assert.IsType<SolidColorBrush>(presenter.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0x1E, 0x33, 0x2D), Assert.IsType<SolidColorBrush>(border.Background).Color);
+                Assert.Equal(Color.FromRgb(0x5F, 0x7A, 0x71), Assert.IsType<SolidColorBrush>(border.BorderBrush).Color);
+
+                view.Render(Snapshot());
+                Settle(window);
+                Assert.False(view.FindControl<Avalonia.Controls.Shapes.Path>("BusySpinner")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_caps_lock_warning_is_driven_by_the_backend()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var warning = view.FindControl<TextBlock>("CapsLockText")!;
+                Assert.False(warning.IsVisible);
+
+                view.SetCapsLock(true);
+                Assert.True(warning.IsVisible);
+
+                view.SetCapsLock(false);
+                Assert.False(warning.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task An_error_is_shown_immediately_in_the_banner()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot(banner: "Authentication failed. Try again."));
+
+                Assert.True(view.FindControl<Border>("Banner")!.IsVisible);
+                Assert.Equal("Authentication failed. Try again.", view.FindControl<TextBlock>("BannerText")!.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Clearing_the_password_empties_the_field()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.FindControl<TextBox>("PasswordBox")!.Text = "secret-value";
+
+                view.ClearPassword();
+
+                Assert.Equal(string.Empty, view.Password);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_password_field_is_visible_against_the_scrim_and_lights_up_on_focus()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                var border = field.GetVisualDescendants().OfType<Border>().First(candidate => candidate.Name == "PART_BorderElement");
+                Assert.Equal(Color.FromRgb(0x1E, 0x33, 0x2D), Assert.IsType<SolidColorBrush>(field.Background).Color);
+                Assert.Equal(Color.FromRgb(0x1E, 0x33, 0x2D), Assert.IsType<SolidColorBrush>(border.Background).Color);
+                Assert.Equal(Color.FromRgb(0x5F, 0x7A, 0x71), Assert.IsType<SolidColorBrush>(border.BorderBrush).Color);
+
+                Assert.True(field.Focus());
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x10, 0xB9, 0x81), Assert.IsType<SolidColorBrush>(border.BorderBrush).Color);
+                Assert.Equal(2, border.BorderThickness.Left);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_password_placeholder_stays_light_in_the_field()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                var placeholder = field.GetVisualDescendants().OfType<TextBlock>()
+                    .FirstOrDefault(candidate => candidate.Name == "PART_Placeholder");
+                Assert.NotNull(placeholder);
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(placeholder!.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(field.PlaceholderForeground).Color);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Hovering_a_power_button_lights_it_up()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+
+                var restart = view.FindControl<Button>("RestartButton")!;
+                var powerOff = view.FindControl<Button>("PowerOffButton")!;
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+
+                view.SetHover("RestartButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x14, 0x23, 0x1F), Assert.IsType<SolidColorBrush>(restart.Background).Color);
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
+
+                view.SetHover("PowerOffButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+
+                view.SetHover(null);
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_handover_fade_hides_the_pointer_and_can_reset()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var started = 0;
+                var reset = 0;
+                view.HandoverStarted += () => started += 1;
+                view.HandoverReset += () => reset += 1;
+                view.Render(Snapshot());
+
+                view.FadeOutAsync(TimeSpan.Zero, CancellationToken.None).GetAwaiter().GetResult();
+
+                Assert.Equal(1, started);
+                Assert.Equal(0, view.FindControl<Grid>("HandoverContent")!.Opacity);
+
+                view.ResetHandover();
+
+                Assert.Equal(1, reset);
+                Assert.Equal(1, view.FindControl<Grid>("HandoverContent")!.Opacity);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private static void Settle(Window window)
+    {
+        window.Measure(new Size(1280, 800));
+        window.Arrange(new Rect(0, 0, 1280, 800));
+        window.UpdateLayout();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static (Window Window, GreeterView View) Host()
+    {
+        var view = new GreeterView();
+        var window = new Window { Content = view, Width = 1280, Height = 800 };
+        window.Show();
+        return (window, view);
+    }
+
+    private static GreeterSnapshot Snapshot(string? banner = null) => new()
+    {
+        Title = "Welcome",
+        Clock = "09:05",
+        Date = "Saturday 12 December 2026",
+        Users =
+        [
+            new GreeterUserItem("alice", "Alice"),
+            new GreeterUserItem("bob", "Bob"),
+        ],
+        SelectedUser = "alice",
+        Sessions =
+        [
+            new GreeterSessionItem("Sway", "Wayland"),
+            new GreeterSessionItem("XFCE", "X11"),
+        ],
+        SelectedSession = "Sway",
+        StatusLine = "Load 0.50 · Up 2 h 05 min",
+        BatteryLine = "Battery 82 %",
+        Banner = banner,
+    };
+}

@@ -1,0 +1,567 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Core.Results;
+using Greetings.App.Presenters;
+using Greetings.App.Tests.Fakes;
+using Greetings.App.Views;
+using Greetings.Core.Adapters;
+using Greetings.Core.Branding;
+using Greetings.Core.Greetd;
+using Greetings.Core.Models;
+
+namespace Greetings.App.Tests;
+
+public sealed class GreeterPresenterTests
+{
+    private const string SecretPrompt =
+        """{"type":"auth_message","auth_message_type":"secret","auth_message":"Password: "}""";
+
+    private const string Accepted = """{"type":"success"}""";
+
+    private const string Rejected = """{"type":"error","error_type":"auth_error","description":"Authentication failed"}""";
+
+    private static readonly DateTimeOffset Noon = new(2026, 12, 12, 9, 5, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task The_first_account_and_its_remembered_session_are_selected()
+    {
+        var harness = NewHarness();
+        harness.LastSessions.Write("alice", "Sway");
+
+        await harness.Presenter.InitializeAsync();
+
+        Assert.Equal("alice", harness.View.Last.SelectedUser);
+        Assert.Equal("Sway", harness.View.Last.SelectedSession);
+        Assert.Equal(["alice", "bob"], harness.View.Last.Users.Select(user => user.Name));
+        Assert.Equal(["Sway", "GNOME"], harness.View.Last.Sessions.Select(session => session.Name));
+    }
+
+    [Fact]
+    public async Task A_chosen_account_brings_its_own_session()
+    {
+        var harness = NewHarness();
+        harness.LastSessions.Write("bob", "GNOME");
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChooseUser("bob");
+        await WaitUntilAsync(() => harness.View.Last.SelectedUser == "bob");
+
+        Assert.Equal("GNOME", harness.View.Last.SelectedSession);
+    }
+
+    [Fact]
+    public async Task A_correct_password_starts_the_session_and_asks_to_close()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => started);
+
+        Assert.Equal(
+        [
+            """{"type":"create_session","username":"alice"}""",
+            """{"type":"post_auth_message_response","response":"secret-value"}""",
+            """{"type":"start_session","cmd":["sway"],"env":["XDG_CURRENT_DESKTOP=Sway","XDG_SESSION_TYPE=wayland"]}""",
+        ], harness.Channel.Written);
+        Assert.Equal("Sway", harness.LastSessions.Read("alice").Value);
+        Assert.Null(harness.View.Last.Banner);
+        Assert.True(harness.View.ClearCount > 0);
+        Assert.Equal(string.Empty, harness.View.Password);
+        Assert.Equal(1, harness.View.FadeCount);
+    }
+
+    [Fact]
+    public async Task A_keystroke_clears_the_banner()
+    {
+        var harness = NewHarness(SecretPrompt, Rejected);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "wrong";
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        harness.View.Type();
+        await WaitUntilAsync(() => harness.View.Last.Banner is null);
+
+        Assert.Null(harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public async Task A_rejected_password_shows_the_banner_clears_the_field_and_keeps_running()
+    {
+        var harness = NewHarness(SecretPrompt, Rejected);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "wrong";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("Authentication failed. Try again.", harness.View.Last.Banner);
+        Assert.True(harness.View.ClearCount > 0);
+        Assert.True(harness.View.FocusCount > 0);
+        Assert.False(started);
+        Assert.False(harness.View.Busy);
+        Assert.DoesNotContain(harness.View.Snapshots, snapshot => snapshot.Busy && snapshot.Banner is not null);
+    }
+
+    [Fact]
+    public async Task A_pam_notice_reaches_the_banner()
+    {
+        var harness = NewHarness(
+            """{"type":"auth_message","auth_message_type":"error","auth_message":"Account locked due to 3 failed logins"}""",
+            Rejected);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("Account locked due to 3 failed logins", harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public async Task An_unreachable_service_is_named_in_the_banner()
+    {
+        var harness = NewHarness(connectError: new CoreError(GreetdErrorCodes.ConnectFailed, "no socket"));
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("The authentication service is unreachable.", harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public async Task An_empty_password_is_refused_without_spending_a_pam_attempt()
+    {
+        var harness = NewHarness(SecretPrompt);
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("Enter the password.", harness.View.Last.Banner);
+        Assert.Empty(harness.Channel.Written);
+        Assert.True(harness.View.FocusCount > 0);
+    }
+
+    [Fact]
+    public async Task A_second_selection_is_ignored_while_an_authentication_runs()
+    {
+        var harness = NewHarness(slowFirstRead: true, SecretPrompt, Accepted, Accepted);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        harness.View.ChooseUser("bob");
+        await WaitUntilAsync(() => harness.Channel.Written.Count >= 3);
+        await Task.Delay(100);
+
+        Assert.DoesNotContain(harness.View.Snapshots, snapshot => snapshot.SelectedUser == "bob");
+    }
+
+    [Fact]
+    public async Task A_deactivated_presenter_can_authenticate_again_after_reactivation()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await harness.Presenter.DeactivateAsync();
+        await harness.Presenter.ActivateAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => started);
+
+        Assert.True(started);
+    }
+
+    [Fact]
+    public async Task A_resume_clears_the_stale_field_before_a_queued_submit()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "stale-value";
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(string.Empty, harness.View.Password);
+        Assert.True(harness.View.ClearCount > 0);
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Errors.Exists(error => error.Code == PresenterErrorCodes.PasswordRequired));
+
+        Assert.Empty(harness.Channel.Written);
+    }
+
+    [Fact]
+    public async Task A_throwing_session_subscriber_does_not_fail_a_started_session()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        harness.Presenter.SessionStarted += () => throw new InvalidOperationException("boom");
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.View.Password.Length == 0 && !harness.View.Busy);
+
+        Assert.Null(harness.View.Last.Banner);
+        Assert.Equal(string.Empty, harness.View.Password);
+    }
+
+    [Fact]
+    public async Task The_authenticate_command_runs_the_same_flow_as_the_password_field()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Invoke(GreeterCommandIds.Authenticate);
+        await WaitUntilAsync(() => started);
+
+        Assert.True(started);
+    }
+
+    [Fact]
+    public async Task A_second_submit_while_busy_is_ignored()
+    {
+        var harness = NewHarness(slowFirstRead: true, SecretPrompt, Accepted, Accepted);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        harness.View.Submit();
+        await WaitUntilAsync(() => harness.Channel.Written.Count >= 3);
+        await Task.Delay(100);
+
+        Assert.Equal(
+            """{"type":"create_session","username":"alice"}""",
+            harness.Channel.Written[0]);
+        Assert.Single(harness.Channel.Written, line => line.Contains("create_session", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_clock_date_status_and_battery_are_formatted_once()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+
+        await harness.Presenter.RefreshStatusAsync();
+        await harness.Presenter.TickAsync();
+
+        Assert.Equal("09:05", harness.View.Last.Clock);
+        Assert.Equal("Saturday 12 December 2026", harness.View.Last.Date);
+        Assert.Equal("Load 0.50 0.40 0.30 · Memory 4.0 / 16.0 GB · Up 2 h 05 min", harness.View.Last.StatusLine);
+        Assert.Equal("Battery 82 %", harness.View.Last.BatteryLine);
+    }
+
+    [Fact]
+    public async Task A_host_with_no_battery_shows_no_battery_line()
+    {
+        var harness = NewHarness(battery: null);
+        await harness.Presenter.InitializeAsync();
+
+        await harness.Presenter.TickAsync();
+
+        Assert.Null(harness.View.Last.BatteryLine);
+    }
+
+    [Fact]
+    public async Task Activation_renders_again_on_the_next_tick()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        var renders = harness.View.Snapshots.Count;
+
+        harness.Delay.Open();
+        await WaitUntilAsync(() => harness.View.Snapshots.Count > renders);
+        await harness.Presenter.DeactivateAsync();
+
+        Assert.True(harness.View.Snapshots.Count > renders);
+    }
+
+    [Fact]
+    public async Task A_resume_resets_the_handover_curtain_before_showing_the_greeter()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(1, harness.View.ResetHandoverCount);
+    }
+
+    [Fact]
+    public async Task A_disposed_presenter_ignores_the_view()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        await harness.Presenter.InitializeAsync();
+        var renders = harness.View.Snapshots.Count;
+
+        await harness.Presenter.DisposeAsync();
+        harness.View.Password = "secret-value";
+        harness.View.Submit();
+        await Task.Delay(50);
+
+        Assert.Equal(renders, harness.View.Snapshots.Count);
+        Assert.Empty(harness.Channel.Written);
+    }
+
+    [Fact]
+    public async Task Asking_for_a_restart_clears_a_typed_password_and_never_authenticates()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "typed-secret";
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+
+        Assert.Equal(string.Empty, harness.View.Password);
+        Assert.False(started);
+        Assert.DoesNotContain(harness.Channel.Written, frame => frame.Contains("create_session", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_restart_asks_for_confirmation_before_it_reaches_logind()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+
+        Assert.Equal("Restart the machine?", harness.View.Last.Confirmation);
+        Assert.Equal(0, harness.Power.Reboots);
+
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+
+        Assert.Null(harness.View.Last.Confirmation);
+    }
+
+    [Fact]
+    public async Task A_shutdown_asks_for_confirmation_and_reaches_logind()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
+
+        Assert.Equal("Shut down the machine?", harness.View.Snapshots.First(s => s.Confirmation is not null).Confirmation);
+        Assert.Equal(0, harness.Power.Reboots);
+    }
+
+    [Fact]
+    public async Task A_cancelled_restart_never_reaches_logind()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        harness.View.Invoke(GreeterCommandIds.Cancel);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is null);
+
+        Assert.Equal(0, harness.Power.Reboots);
+        Assert.Equal(0, harness.Power.PowerOffs);
+    }
+
+    [Fact]
+    public async Task A_refused_power_action_is_named_in_the_banner()
+    {
+        var harness = NewHarness();
+        harness.Power.Outcome = Result<bool>.Failure(
+            new CoreError(PowerErrorCodes.Refused, "logind refused Reboot"));
+
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("The machine refused the request.", harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public void The_session_environment_names_the_desktop_and_the_session_type()
+    {
+        var wayland = new GreeterSession("GNOME", ["gnome-session"], GreeterSessionKind.Wayland, "gnome.desktop", "GNOME");
+        var x11 = new GreeterSession("XFCE", ["xfce4-session"], GreeterSessionKind.X11, "xfce.desktop", "XFCE");
+
+        Assert.Equal(["XDG_CURRENT_DESKTOP=GNOME", "XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(wayland));
+        Assert.Equal(["XDG_CURRENT_DESKTOP=XFCE", "XDG_SESSION_TYPE=x11"], GreeterPresenter.SessionEnvironment(x11));
+    }
+
+    [Fact]
+    public void A_session_without_a_desktop_name_still_carries_its_type()
+    {
+        var session = new GreeterSession("Bare", ["bare"], GreeterSessionKind.Wayland, "bare.desktop", string.Empty);
+
+        Assert.Equal(["XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(session));
+    }
+
+    [Fact]
+    public void A_status_without_any_reading_is_not_a_line()
+    {
+        Assert.Null(GreeterPresenter.DescribeStatus(SystemStatus.Empty));
+        Assert.Null(GreeterPresenter.DescribeBattery(null));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("the greeter did not reach the expected state");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    private static Harness NewHarness(params string[] replies) => new HarnessBuilder(replies, slowFirstRead: false).Build();
+
+    private static Harness NewHarness(bool slowFirstRead, params string[] replies) => new HarnessBuilder(replies, slowFirstRead).Build();
+
+    private static Harness NewHarness(CoreError connectError) => new HarnessBuilder(connectError).Build();
+
+    private static Harness NewHarness(BatteryStatus? battery) => new HarnessBuilder(battery).Build();
+
+    private sealed class HarnessBuilder
+    {
+        private readonly string[] _replies;
+        private readonly bool _slowFirstRead;
+        private readonly CoreError? _connectError;
+        private readonly BatteryStatus? _battery;
+        private readonly bool _hasBattery;
+
+        internal HarnessBuilder(string[] replies, bool slowFirstRead)
+        {
+            _replies = replies;
+            _slowFirstRead = slowFirstRead;
+            _battery = new BatteryStatus(BatteryState.Discharging, 82);
+            _hasBattery = true;
+        }
+
+        internal HarnessBuilder(CoreError connectError)
+        {
+            _replies = [];
+            _connectError = connectError;
+        }
+
+        internal HarnessBuilder(BatteryStatus? battery)
+        {
+            _replies = [];
+            _battery = battery;
+            _hasBattery = true;
+        }
+
+        internal Harness Build()
+        {
+            var view = new FakeGreeterView();
+            var channel = new RecordingChannel(_replies, _slowFirstRead);
+            var lastSessions = new FakeLastSessions();
+            var power = new FakePowerService();
+            var sessions = new FakeSessionDirectory(
+            [
+                new GreeterSession("Sway", ["sway"], GreeterSessionKind.Wayland, "sway.desktop", "Sway"),
+                new GreeterSession("GNOME", ["gnome-session"], GreeterSessionKind.Wayland, "gnome.desktop", "GNOME"),
+            ]);
+            var delay = new GatedDelay();
+            var battery = _hasBattery
+                ? _battery is null ? new BatteryStatus(BatteryState.Unknown, 0) : _battery
+                : null;
+            var options = new GreeterPresenterOptions
+            {
+                Connect = _connectError is { } error
+                    ? _ => ValueTask.FromResult(Result<GreetdClient>.Failure(error))
+                    : _ => ValueTask.FromResult(Result<GreetdClient>.Success(GreetdClient.OverChannel(channel))),
+                Users = new FakeUserDirectory([new GreeterUser("alice", 1000, "Alice"), new GreeterUser("bob", 1001, "Bob")]),
+                Sessions = sessions,
+                Status = new SystemStatusReader(
+                    new FakeProcStatusSource(new SystemStatus(
+                        TimeSpan.FromMinutes(125),
+                        0.5,
+                        0.4,
+                        0.3,
+                        4L * 1024 * 1024 * 1024,
+                        16L * 1024 * 1024 * 1024,
+                        null)),
+                    new FakeBatteryReader(battery)),
+                LastSessions = lastSessions,
+                Power = power,
+                Branding = new BrandingLoader("/srv/absent/branding.json"),
+                Time = new FixedTimeProvider(Noon),
+                Delay = delay.WaitAsync,
+            };
+
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power);
+        }
+    }
+
+    private sealed record Harness(
+        GreeterPresenter Presenter,
+        FakeGreeterView View,
+        RecordingChannel Channel,
+        FakeLastSessions LastSessions,
+        GatedDelay Delay,
+        FakePowerService Power);
+
+    private sealed class RecordingChannel : IGreetdChannel
+    {
+        private readonly Queue<string> _replies;
+        private readonly bool _slowFirstRead;
+        private int _reads;
+
+        internal RecordingChannel(IEnumerable<string> replies, bool slowFirstRead)
+        {
+            _replies = new Queue<string>(replies);
+            _slowFirstRead = slowFirstRead;
+        }
+
+        internal List<string> Written { get; } = [];
+
+        public ValueTask<Result<int>> WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
+        {
+            Written.Add(GreetdFrames.Payload(frame.Span));
+            return ValueTask.FromResult(Result<int>.Success(frame.Length));
+        }
+
+        public async ValueTask<Result<byte[]>> ReadFrameAsync(CancellationToken cancellationToken)
+        {
+            _reads += 1;
+            if (_slowFirstRead && _reads == 1)
+            {
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            }
+
+            return _replies.Count == 0
+                ? Result<byte[]>.Failure(new CoreError(GreetdErrorCodes.ReadFailed, "no reply left"))
+                : Result<byte[]>.Success(GreetdFrames.Reply(_replies.Dequeue()));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

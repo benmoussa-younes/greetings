@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Buffers.Binary;
+using System.Text;
+using Core.Results;
+using Greetings.Core.Adapters;
+using Greetings.Core.Greetd;
+using Greetings.Core.Models;
+
+namespace Greetings.App.Tests.Fakes;
+
+internal sealed class FakeUserDirectory(IReadOnlyList<GreeterUser> users) : IUserDirectory
+{
+    public Result<IReadOnlyList<GreeterUser>> Read() => Result<IReadOnlyList<GreeterUser>>.Success(users);
+}
+
+internal sealed class FakeSessionDirectory(IReadOnlyList<GreeterSession> sessions) : ISessionDirectory
+{
+    public Result<IReadOnlyList<GreeterSession>> Read() => Result<IReadOnlyList<GreeterSession>>.Success(sessions);
+}
+
+internal sealed class FakeLastSessions : ILastSessionStore
+{
+    private readonly Dictionary<string, string> _sessions = new(StringComparer.Ordinal);
+
+    public Result<string> Read(string userName) =>
+        Result<string>.Success(_sessions.TryGetValue(userName, out var session) ? session : string.Empty);
+
+    public Result<string> Write(string userName, string sessionName)
+    {
+        _sessions[userName] = sessionName;
+        return Result<string>.Success(userName);
+    }
+}
+
+internal sealed class FakeBatteryReader(BatteryStatus? battery) : IBatteryReader
+{
+    public ValueTask<Result<BatteryStatus>> ReadAsync(CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(battery is null
+            ? Result<BatteryStatus>.Failure(new CoreError(StatusErrorCodes.BatteryUnavailable, "absent"))
+            : Result<BatteryStatus>.Success(battery));
+}
+
+internal sealed class FakeProcStatusSource(SystemStatus status) : IProcStatusSource
+{
+    public Result<SystemStatus> Read() => Result<SystemStatus>.Success(status);
+}
+
+internal static class GreetdFrames
+{
+    internal static byte[] Reply(string json)
+    {
+        var payload = Encoding.UTF8.GetBytes(json);
+        var frame = new byte[GreetdProtocol.LengthPrefixBytes + payload.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame, GreetdProtocol.LengthPrefixBytes);
+        return frame;
+    }
+
+    internal static string Payload(ReadOnlySpan<byte> frame) =>
+        Encoding.UTF8.GetString(frame[GreetdProtocol.LengthPrefixBytes..]);
+}
+
+internal sealed class ScriptedChannel : IGreetdChannel
+{
+    private readonly Queue<string> _replies;
+
+    internal ScriptedChannel(params string[] replies) => _replies = new Queue<string>(replies);
+
+    internal List<string> Written { get; } = [];
+
+    public ValueTask<Result<int>> WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
+    {
+        Written.Add(GreetdFrames.Payload(frame.Span));
+        return ValueTask.FromResult(Result<int>.Success(frame.Length));
+    }
+
+    public ValueTask<Result<byte[]>> ReadFrameAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(_replies.Count == 0
+            ? Result<byte[]>.Failure(new CoreError(GreetdErrorCodes.ReadFailed, "no reply left"))
+            : Result<byte[]>.Success(GreetdFrames.Reply(_replies.Dequeue())));
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+internal sealed class FakePowerService : IPowerService
+{
+    internal int Reboots { get; private set; }
+
+    internal int PowerOffs { get; private set; }
+
+    internal Result<bool> Outcome { get; set; } = Result<bool>.Success(true);
+
+    public ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
+    {
+        Reboots += 1;
+        return ValueTask.FromResult(Outcome);
+    }
+
+    public ValueTask<Result<bool>> PowerOffAsync(CancellationToken cancellationToken = default)
+    {
+        PowerOffs += 1;
+        return ValueTask.FromResult(Outcome);
+    }
+}
+
+internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}
+
+internal sealed class GatedDelay
+{
+    private TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal int Waiting { get; private set; }
+
+    internal async Task WaitAsync(TimeSpan interval, CancellationToken cancellationToken)
+    {
+        Waiting += 1;
+        var gate = Volatile.Read(ref _gate);
+        await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal void Open()
+    {
+        var gate = Interlocked.Exchange(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        gate.SetResult();
+    }
+}

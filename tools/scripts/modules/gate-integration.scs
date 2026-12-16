@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./dotnet.scs" as dotnet
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let arguments: list<string> = [
+        "test",
+        "tests/Greetings.Core.Tests/Greetings.Core.Tests.csproj",
+        "-c",
+        "Release",
+        "--no-build",
+        "--filter",
+        "FullyQualifiedName~GreetdIntegrationTests",
+    ]
+    return dotnet.test_problems(base, "integration", arguments, repo.tool_environment())
+}

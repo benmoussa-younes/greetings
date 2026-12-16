@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+
+record licence_rule {
+    pattern: string,
+    licence: string,
+}
+
+function quoted_values(line: string) -> list<string> {
+    let parts = line.split("\"")
+    let mutable values: list<string> = []
+    let mutable index = 1
+    while index < parts.length() {
+        values.append(parts[index])
+        index += 2
+    }
+    return values
+}
+
+function rules(base: path) -> list<licence_rule> {
+    let text = repo.read_text(base, "REUSE.toml")
+    let mutable parsed: list<licence_rule> = []
+    let mutable patterns: list<string> = []
+    let mutable licence = ""
+    for line in text.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed == "[[annotations]]" {
+            for pattern in patterns {
+                parsed.append(licence_rule(pattern, licence))
+            }
+            patterns = []
+            licence = ""
+            continue
+        }
+        if trimmed.starts_with("path = ") {
+            for value in quoted_values(trimmed) {
+                patterns.append(value)
+            }
+            continue
+        }
+        if trimmed.starts_with("SPDX-License-Identifier = ") {
+            licence = quoted_values(trimmed).join(" AND ")
+        }
+    }
+    for pattern in patterns {
+        parsed.append(licence_rule(pattern, licence))
+    }
+    return parsed
+}
+
+function covers(pattern: string, file: string) -> boolean {
+    if pattern == "**" {
+        return true
+    }
+    if pattern.ends_with("/**") {
+        return file.starts_with(pattern.strip_suffix("/**") + "/")
+    }
+    return file == pattern
+}
+
+function declared_licence(parsed: list<licence_rule>, file: string) -> string {
+    let mutable licence = ""
+    for rule in parsed {
+        if covers(rule.pattern, file) {
+            licence = rule.licence
+        }
+    }
+    return licence
+}
+
+function header_licence(base: path, file: string) -> string {
+    let text = repo.read_text(base, file)
+    let mutable seen = 0
+    for line in text.lines() {
+        if seen > 5 {
+            return ""
+        }
+        seen += 1
+        let trimmed = line.trim_whitespace()
+        if trimmed.starts_with("SPDX-License-Identifier:") {
+            return trimmed.strip_prefix("SPDX-License-Identifier:").trim_whitespace()
+        }
+    }
+    return ""
+}
+
+function licence_texts(base: path, parsed: list<licence_rule>) -> list<string> {
+    let mutable problems: list<string> = []
+    let mutable identifiers: list<string> = []
+    for rule in parsed {
+        for identifier in rule.licence.split(" AND ") {
+            let trimmed = identifier.trim_whitespace()
+            if trimmed == "" or identifiers.contains(trimmed) {
+                continue
+            }
+            identifiers.append(trimmed)
+            if not repo.exists(base, "LICENSES/{trimmed}.txt") {
+                problems.append("REUSE.toml names {trimmed} but LICENSES/{trimmed}.txt is missing")
+            }
+        }
+    }
+    return problems
+}
+
+public function lint_problems(base: path) -> list<string> {
+    let mutable problems: list<string> = []
+    if repo.read_text(base, "REUSE.toml") == "" {
+        return ["REUSE.toml is missing"]
+    }
+    let parsed = rules(base)
+    if parsed.length() == 0 {
+        return ["REUSE.toml carries no annotation"]
+    }
+    for problem in licence_texts(base, parsed) {
+        problems.append(problem)
+    }
+
+    match repo.source_files(base) {
+        ok(files) => {
+            for raw in files {
+                let file = raw.trim_whitespace()
+                if file == "" or file.starts_with("build-dependencies/") {
+                    continue
+                }
+                let declared = declared_licence(parsed, file)
+                if declared == "" {
+                    problems.append("no licence information: {file}")
+                    continue
+                }
+                let header = header_licence(base, file)
+                if header == "" {
+                    continue
+                }
+                let mutable matches = false
+                for identifier in declared.split(" AND ") {
+                    if identifier.trim_whitespace() == header {
+                        matches = true
+                    }
+                }
+                if not matches {
+                    problems.append("{file} declares {header} but REUSE.toml says {declared}")
+                }
+            }
+        }
+        error(reason) => {
+            problems.append(reason)
+        }
+    }
+    return problems
+}

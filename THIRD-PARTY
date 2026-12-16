@@ -1,0 +1,81 @@
+Third-party components
+======================
+
+The product links the following components. The licence texts are in LICENSES/
+in the source tree and in /usr/share/doc/greetings/ in the Debian package.
+
+Default branding assets (src/Greetings.App/Assets/logo.png and background.png)
+  Copyright (C) 2026 Younes BENMOUSSA
+  GPL-2.0-or-later (see LICENSES/GPL-2.0-or-later.txt)
+
+Core (Core, Core.Platform, Core.Platform.Linux, Core.IO, Core.Mvp,
+Core.Serialization, Core.UI)
+  Copyright (C) 2026 Younes BENMOUSSA
+  LGPL-3.0-or-later (see LICENSES/LGPL-3.0-or-later.txt)
+
+Avalonia, Avalonia.Desktop, Avalonia.Fonts.Inter, Avalonia.FreeDesktop,
+Avalonia.FreeDesktop.AtSpi, Avalonia.HarfBuzz, Avalonia.LinuxFramebuffer,
+Avalonia.Native, Avalonia.Remote.Protocol, Avalonia.Skia,
+Avalonia.Themes.Fluent, Avalonia.Wayland, Avalonia.X11
+  Copyright 2013-2026 The AvaloniaUI Project
+  MIT (see LICENSES/MIT.txt)
+
+SkiaSharp, SkiaSharp.NativeAssets.Linux, HarfBuzzSharp,
+HarfBuzzSharp.NativeAssets.Linux
+  Copyright (c) 2015-2016 Xamarin, Inc.; 2017-2018 Microsoft Corporation
+  MIT (see LICENSES/MIT.txt)
+
+Skia native (libSkiaSharp.so)
+  Copyright (c) Google LLC and contributors
+  BSD-3-Clause (see LICENSES/BSD-3-Clause.txt)
+  The native Skia library embeds the following components:
+  FreeType
+    Copyright 1996-2024 David Turner, Robert Wilhelm and Werner Lemberg
+    FTL (see LICENSES/FTL.txt)
+  libjpeg-turbo
+    Copyright 1991-2020 Thomas G. Lane, Guido Vollbeding and contributors
+    IJG and BSD-3-Clause (see LICENSES/IJG.txt and LICENSES/BSD-3-Clause.txt)
+  libpng
+    Copyright 1995-2025 The PNG Reference Library Authors
+    Libpng (see LICENSES/Libpng.txt)
+
+Tmds.DBus.Protocol
+  Copyright (c) Tom Deseyn
+  MIT (see LICENSES/MIT.txt)
+
+NWayland
+  Copyright (c) NWayland contributors
+  MIT (see LICENSES/MIT.txt)
+
+MicroCom.Runtime
+  Copyright 2021 Nikita Tsukanov
+  MIT (see LICENSES/MIT.txt)
+
+Inter (embedded through Avalonia.Fonts.Inter)
+  Copyright (c) The Inter Project Authors
+  OFL-1.1 (see LICENSES/OFL-1.1.txt)
+
+.NET runtime and Microsoft.NET.Test.Sdk
+  Copyright (c) .NET Foundation and contributors
+  MIT (see LICENSES/MIT.txt)
+
+Development/test-only packages (not linked or shipped):
+xunit.v3.mtp-off, xunit.runner.visualstudio
+  Copyright (c) .NET Foundation and contributors
+  Apache-2.0 (see LICENSES/Apache-2.0.txt)
+
+Avalonia.Headless
+  Copyright 2013-2026 The AvaloniaUI Project
+  MIT (see LICENSES/MIT.txt)
+
+coverlet.collector
+  Copyright (c) 2018 Toni Solarin-Sodara
+  MIT (see LICENSES/MIT.txt)
+
+Windows-only build asset (not shipped on linux-x64):
+Avalonia.Angle.Windows.Natives
+  Copyright 2018 The ANGLE Project Authors
+  BSD-3-Clause (see LICENSES/BSD-3-Clause.txt)
+
+The Scripts interpreter is a toolchain prerequisite installed separately; it is
+not vendored or linked into the product.

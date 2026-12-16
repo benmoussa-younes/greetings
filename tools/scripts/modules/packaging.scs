@@ -1,0 +1,309 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./versions.scs" as versions
+
+function first_line(text: string) -> string {
+    return text.split("\n")[0].trim_whitespace()
+}
+
+function between(text: string, opening: string, closing: string) -> string {
+    let parts = text.split(opening)
+    if parts.length() < 2 {
+        return ""
+    }
+    return parts[1].split(closing)[0]
+}
+
+function field(text: string, name: string) -> string {
+    for line in text.split("\n") {
+        if line.starts_with(name) {
+            return line.strip_prefix(name).trim_whitespace()
+        }
+    }
+    return ""
+}
+
+public function version(base: path) -> string {
+    let changelog = repo.read_text(base, "packaging/debian/changelog")
+    return between(first_line(changelog), "(", ")")
+}
+
+function sources(base: path) -> list<string> {
+    let mutable problems: list<string> = []
+    let changelog = repo.read_text(base, "packaging/debian/changelog")
+    let control = repo.read_text(base, "packaging/debian/control")
+    let copyright = repo.read_text(base, "packaging/debian/copyright")
+    for token in ["GPL-3.0-or-later", "GPL-2.0-or-later", "LGPL-3.0-or-later", "CC-BY-SA-4.0", "MIT", "BSD-3-Clause", "OFL-1.1"] {
+        if not copyright.contains(token) {
+            problems.append("packaging/debian/copyright: missing {token}")
+        }
+    }
+    let reuse_file = repo.read_text(base, "REUSE.toml")
+    if not reuse_file.contains("SPDX-License-Identifier = \"GPL-2.0-or-later\"") {
+        problems.append("REUSE.toml: the default assets are not GPL-2.0-or-later")
+    }
+    if not repo.exists(base, "LICENSES/GPL-2.0-or-later.txt") {
+        problems.append("missing LICENSES/GPL-2.0-or-later.txt")
+    }
+    let third_party = repo.read_text(base, "THIRD-PARTY")
+    for token in ["Core.UI", "MIT", "OFL-1.1", "BSD-3-Clause", "Tmds.DBus.Protocol", "libSkiaSharp.so"] {
+        if not third_party.contains(token) {
+            problems.append("THIRD-PARTY: missing {token}")
+        }
+    }
+    let markdown = repo.read_text(base, "CHANGELOG.md")
+    let build_script = repo.read_text(base, "packaging/build-deb.sh")
+    let props = repo.read_text(base, "Directory.Build.props")
+    let unit = repo.read_text(base, "packaging/systemd/greetingsd.service")
+    let pam_service = repo.read_text(base, "packaging/pam.d/greetings")
+    let postinst = repo.read_text(base, "packaging/debian/greetings.postinst")
+    let postrm = repo.read_text(base, "packaging/debian/greetings.postrm")
+
+    let version_text = between(first_line(changelog), "(", ")")
+    let upstream = version_text.split("-")[0]
+    if not versions.is_release_version(upstream) {
+        problems.append("packaging/debian/changelog: first line carries '{version_text}', expected X.Y.Z-N")
+    }
+    if version_text != upstream + "-1" {
+        problems.append("packaging/debian/changelog: first line carries '{version_text}', expected '{upstream}-1'")
+    }
+
+    let control_version = field(control, "Version:")
+    if control_version != "" and control_version != upstream {
+        problems.append("packaging/debian/control: Version '{control_version}' != changelog '{upstream}'")
+    }
+    let control_depends = field(control, "Depends:")
+    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0"] {
+        if not control_depends.contains(dependency) {
+            problems.append("packaging/debian/control: Depends does not name {dependency}")
+        }
+    }
+
+    let built_depends = field(build_script, "Depends:")
+    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0"] {
+        if not built_depends.contains(dependency) {
+            problems.append("packaging/build-deb.sh: Depends does not name {dependency}")
+        }
+    }
+
+    let mutable announced = ""
+    for line in markdown.split("\n") {
+        let trimmed = line.trim_whitespace()
+        if announced == "" and trimmed.starts_with("## [") and not trimmed.starts_with("## [Unreleased]") {
+            announced = between(trimmed, "[", "]")
+        }
+    }
+    if announced != upstream {
+        problems.append("CHANGELOG.md: top release '{announced}' != changelog '{upstream}'")
+    }
+    if not props.contains(">{upstream}</VersionPrefix>") {
+        problems.append("Directory.Build.props: VersionPrefix is not {upstream}")
+    }
+
+    for surface in [
+        "packaging/debian/greetings.postinst",
+        "packaging/debian/greetings.postrm",
+        "packaging/debian/greetings.prerm",
+        "packaging/systemd/greetingsd.service",
+        "packaging/pam.d/greetings",
+        "src/Greetings.App/Assets/background.png",
+        "src/Greetings.App/Assets/logo.png",
+        "packaging/presets/workstation.json",
+        "packaging/presets/server.json",
+        "packaging/polkit/50-greetings.rules",
+    ] {
+        if not repo.exists(base, surface) {
+            problems.append("missing {surface}")
+        }
+    }
+    for preset in ["workstation", "server"] {
+        let body = repo.read_text(base, "packaging/presets/{preset}.json")
+        if not body.contains("#10B981") {
+            problems.append("packaging/presets/{preset}.json: not on the emerald palette")
+        }
+    }
+    if not build_script.contains("usr/lib/greetings") {
+        problems.append("packaging/build-deb.sh: no usr/lib/greetings install prefix")
+    }
+    for expected in [
+        "ExecStart=/usr/lib/greetings/greetingsd",
+        "Restart=always",
+        "ProtectKernelModules=yes",
+        "ProtectKernelLogs=yes",
+        "ProtectClock=yes",
+        "CapabilityBoundingSet=~",
+        "DevicePolicy=closed",
+        "DeviceAllow=char-drm rw",
+        "DeviceAllow=char-input rw",
+        "DeviceAllow=/dev/tty1 rw",
+        "IPAddressDeny=any",
+        "Alias=display-manager.service",
+    ] {
+        if not unit.contains(expected) {
+            problems.append("packaging/systemd/greetingsd.service: missing `{expected}`")
+        }
+    }
+    if not (pam_service.contains("pam_systemd.so") or pam_service.contains("@include common-session")) {
+        problems.append("packaging/pam.d/greetings: the session is not registered with logind")
+    }
+    for expected in [
+        "adduser --system --group",
+        "/var/lib/greetings/last-session",
+        "disable gdm.service",
+        "disable greetd.service",
+        "enable greetingsd.service",
+        "display-manager.service",
+    ] {
+        if not postinst.contains(expected) {
+            problems.append("packaging/debian/greetings.postinst: missing `{expected}`")
+        }
+    }
+    for forbidden in ["systemctl stop gdm.service", "remove gdm", "purge gdm"] {
+        if postinst.contains(forbidden) {
+            problems.append("packaging/debian/greetings.postinst: `{forbidden}` would end the operator's session or drop the fallback")
+        }
+    }
+    for expected in ["gdm3.service", "display-manager.service"] {
+        if not postrm.contains(expected) {
+            problems.append("packaging/debian/greetings.postrm: missing `{expected}`")
+        }
+    }
+    let prerm = repo.read_text(base, "packaging/debian/greetings.prerm")
+    for expected in ["stop greetingsd.service", "disable greetingsd.service", "disable greetings-console.service"] {
+        if not prerm.contains(expected) {
+            problems.append("packaging/debian/greetings.prerm: missing `{expected}`")
+        }
+    }
+
+    let lines = changelog.split("\n")
+    for index in range(0, lines.length()) {
+        let line = lines[index]
+        if line.starts_with(" -- ") {
+            continue
+        }
+        if line.length() > 80 {
+            problems.append("packaging/debian/changelog:{index + 1}: {line.length()} characters, Debian allows 80")
+        }
+    }
+    return problems
+}
+
+function read_control(directory: string, name: string) -> string {
+    match filesystem.read_file((directory + "/" + name).to_path()) {
+        ok(text) => {
+            return text
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function payload(base: path, deb: string) -> list<string> {
+    let mutable problems: list<string> = []
+    let listing = match process.run(process.request("dpkg-deb", ["--contents", deb]).with_working_directory(base)) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return ["dpkg-deb --contents: exit {completed.exit_code}"]
+            }
+            completed.standard_output
+        }
+        error(failure) => {
+            return ["dpkg-deb --contents: {failure.kind}"]
+        }
+    }
+
+    for expected in [
+        "./usr/bin/greetings -> ../lib/greetings/greetings",
+        "./usr/lib/greetings/greetings",
+        "./usr/share/bitcrafts/greetings/background.png",
+        "./usr/share/bitcrafts/greetings/logo.png",
+        "./etc/bitcrafts/greetings/config.json",
+        "./etc/pam.d/greetings",
+        "./usr/lib/greetings/greetingsd",
+        "./usr/lib/systemd/system/greetingsd.service",
+        "./usr/share/man/man1/greetings.1.gz",
+        "./usr/share/doc/greetings/NOTICE",
+        "./usr/share/doc/greetings/THIRD-PARTY",
+        "./usr/share/doc/greetings/SECURITY.md",
+        "./usr/share/doc/greetings/copyright",
+        "./usr/share/doc/greetings/GPL-3.0-or-later.txt",
+        "./usr/share/doc/greetings/GPL-2.0-or-later.txt",
+        "./usr/share/doc/greetings/LGPL-3.0-or-later.txt",
+        "./usr/share/doc/greetings/CC-BY-SA-4.0.txt",
+        "./usr/share/doc/greetings/MIT.txt",
+        "./usr/share/doc/greetings/OFL-1.1.txt",
+        "./usr/share/doc/greetings/Apache-2.0.txt",
+        "./usr/share/doc/greetings/BSD-3-Clause.txt",
+        "./usr/share/polkit-1/rules.d/50-greetings.rules",
+    ] {
+        if not listing.contains(expected) {
+            problems.append("{deb}: payload misses {expected}")
+        }
+    }
+    if not listing.contains("-rwxr-xr-x root/root") {
+        problems.append("{deb}: the binary is not 0755")
+    }
+    if not listing.contains("lrwxrwxrwx root/root") {
+        problems.append("{deb}: the command link is not a symbolic link")
+    }
+
+    let control_directory = "{repo.temp_root()}/opencode/{base.base_name()}/deb-control"
+    match filesystem.remove_directory_tree(control_directory.to_path()) {
+        ok(_) => {
+        }
+        error(_) => {
+        }
+    }
+    match process.run(process.request("mk", ["-p", control_directory]).with_working_directory(base)) {
+        ok(_) => {
+        }
+        error(_) => {
+        }
+    }
+    match process.run(process.request("dpkg-deb", ["-e", deb, control_directory]).with_working_directory(base)) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return ["dpkg-deb -e: exit {completed.exit_code}"]
+            }
+        }
+        error(failure) => {
+            return ["dpkg-deb -e: {failure.kind}"]
+        }
+    }
+
+    let conffiles = read_control(control_directory, "conffiles")
+    for expected in [
+        "/etc/bitcrafts/greetings/config.json",
+        "/etc/pam.d/greetings",
+    ] {
+        if not conffiles.contains(expected) {
+            problems.append("{deb}: {expected} is not a conffile")
+        }
+    }
+    if read_control(control_directory, "postrm") == "" {
+        problems.append("{deb}: the postrm is missing")
+    }
+    if read_control(control_directory, "postinst") == "" {
+        problems.append("{deb}: the postinst is missing")
+    }
+    if read_control(control_directory, "prerm") == "" {
+        problems.append("{deb}: the prerm is missing")
+    }
+    return problems
+}
+
+public function findings(base: path) -> list<string> {
+    let mutable problems = sources(base)
+    let package = "artifacts/greetings_{version(base)}_amd64.deb"
+    if not repo.exists(base, package) {
+        problems.append("{package} is missing; run packaging/build-deb.sh")
+        return problems
+    }
+    for problem in payload(base, package) {
+        problems.append(problem)
+    }
+    return problems
+}

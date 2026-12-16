@@ -1,0 +1,280 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function root_from(script: path) -> path {
+    return script.parent().parent().parent().parent()
+}
+
+public function read_text(base: path, relative: string) -> string {
+    match filesystem.read_file(base / relative) {
+        ok(content) => {
+            return content
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+public function exists(base: path, relative: string) -> boolean {
+    match filesystem.get_path_status(base / relative) {
+        ok(_) => {
+            return true
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function has_git(base: path) -> boolean {
+    match filesystem.get_path_status(base / ".git") {
+        ok(status) => {
+            return status.kind == "directory"
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function temp_root() -> string {
+    match environment.get_variable("TMPDIR") {
+        ok(value) => {
+            if value.trim_whitespace() != "" {
+                return value
+            }
+        }
+        error(_) => {
+        }
+    }
+    return "/tmp"
+}
+
+public function tool_environment() -> map<string, string> {
+    let path_value = match environment.get_variable("PATH") {
+        ok(value) => value
+        error(_) => "/usr/local/bin:/usr/bin:/bin"
+    }
+    let home_value = match environment.get_variable("HOME") {
+        ok(value) => value
+        error(_) => "/tmp"
+    }
+    let temp_value = match environment.get_variable("TMPDIR") {
+        ok(value) => value
+        error(_) => temp_root()
+    }
+    return {
+        "PATH": path_value,
+        "HOME": home_value,
+        "TMPDIR": temp_value,
+        "DOTNET_CLI_UI_LANGUAGE": "en",
+        "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    }
+}
+
+public function tail(output: string, count: integer) -> string {
+    let lines = output.lines()
+    let mutable start = lines.length() - count
+    if start < 0 {
+        start = 0
+    }
+    let mutable selected: list<string> = []
+    let mutable index = start
+    while index < lines.length() {
+        selected.append(lines[index])
+        index += 1
+    }
+    return selected.join("\n")
+}
+
+public function failure_hint(output: string) -> string {
+    let mutable test_line = ""
+    let mutable hint = ""
+    for line in output.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed.starts_with("failed ") {
+            test_line = trimmed
+        } else if trimmed.contains("Assert.") or trimmed.contains("error[") or trimmed.contains("FAIL") {
+            hint = trimmed
+        }
+    }
+    if test_line != "" {
+        return "{test_line} {hint}\n{tail(output, 12)}"
+    }
+    return tail(output, 12)
+}
+
+public function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
+    match outcome {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return []
+            }
+            let detail = completed.standard_error.trim_whitespace()
+            if detail == "" {
+                let output = completed.standard_output.trim_whitespace()
+                if output == "" {
+                    return ["{label}: exit {completed.exit_code}"]
+                }
+                let hint = failure_hint(output)
+                if hint != "" {
+                    return ["{label}: exit {completed.exit_code}: {hint}"]
+                }
+                let lines = output.lines()
+                return ["{label}: exit {completed.exit_code}: {lines[lines.length() - 1]}"]
+            }
+            let hint = failure_hint(detail)
+            if hint != "" {
+                return ["{label}: exit {completed.exit_code}: {hint}"]
+            }
+            return ["{label}: exit {completed.exit_code}: {detail.lines()[0]}"]
+        }
+        error(failure) => {
+            return ["{label}: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+public function mkdir(base: path, directory: string) -> boolean {
+    match process.run(process.request("mkdir", ["-p", directory]).with_working_directory(base)) {
+        ok(completed) => {
+            return completed.exit_code == 0
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function git(base: path, arguments: list<string>, overrides: map<string, string>) -> result<process_result, error> {
+    return process.run(process.request("git", arguments).with_working_directory(base).with_environment(overrides))
+}
+
+public function git_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, git(base, arguments, overrides))
+}
+
+function skip_directory(name: string) -> boolean {
+    return name == ".git" or name == "bin" or name == "obj" or name == "artifacts" or name == "build-dependencies" or name == ".debhelper" or name == "publish" or name == "TestResults"
+}
+
+function relative_under(base: path, target: path) -> string {
+    let root = base.to_string()
+    let full = target.to_string()
+    if full.starts_with(root + "/") {
+        return full.strip_prefix(root + "/")
+    }
+    return full
+}
+
+public function source_files(base: path) -> result<list<string>, string> {
+    if has_git(base) {
+        match git(base, ["ls-files", "--cached", "--others", "--exclude-standard"], {}) {
+            ok(completed) => {
+                if completed.exit_code != 0 {
+                    return error("git ls-files exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+                }
+                return ok(completed.standard_output.lines())
+            }
+            error(failure) => {
+                return error("git ls-files: {failure.kind}: {failure.message}")
+            }
+        }
+    }
+    match filesystem.walk_directory(base) {
+        ok(report) => {
+            if report.skipped_paths.length() > 0 {
+                let first = report.skipped_paths[0]
+                return error("walk_directory could not read {first.path_text}: {first.kind}")
+            }
+            let mutable files: list<string> = []
+            for entry in report.entries {
+                if entry.kind != "file" {
+                    continue
+                }
+                let relative = relative_under(base = base, target = entry.path)
+                let segments = relative.split("/")
+                let mutable skip = false
+                let mutable index = 0
+                while index < segments.length() - 1 {
+                    if skip_directory(segments[index]) {
+                        skip = true
+                    }
+                    index += 1
+                }
+                if not skip {
+                    files.append(relative)
+                }
+            }
+            return ok(files.sorted())
+        }
+        error(failure) => {
+            return error("walk_directory: {failure.kind}: {failure.message}")
+        }
+    }
+}
+
+public function search_problems(
+    base: path,
+    label: string,
+    patterns: list<string>,
+    roots: list<string>,
+    overrides: map<string, string>) -> list<string> {
+    let mutable arguments: list<string> = []
+    if has_git(base) {
+        arguments.append("grep")
+    }
+    arguments.append("-nIE")
+    for pattern in patterns {
+        arguments.append("-e")
+        arguments.append(pattern)
+    }
+    if not has_git(base) {
+        arguments.append("-r")
+        for directory in ["bin", "obj", "artifacts", "build-dependencies", ".git"] {
+            arguments.append("--exclude-dir={directory}")
+        }
+    }
+    arguments.append("--")
+    for root in roots {
+        arguments.append(root)
+    }
+    let mutable program = "grep"
+    if has_git(base) {
+        program = "git"
+    }
+    match process.run(process.request(program, arguments).with_working_directory(base).with_environment(overrides)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return ["{label}: {completed.standard_output.trim_whitespace()}"]
+            }
+            if completed.exit_code == 1 {
+                return []
+            }
+            return ["{label}: grep exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}"]
+        }
+        error(failure) => {
+            return ["{label}: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+public function absent_problems(
+    base: path,
+    label: string,
+    patterns: list<string>,
+    roots: list<string>,
+    overrides: map<string, string>) -> list<string> {
+    return search_problems(base, label, patterns, roots, overrides)
+}
+
+public function log_path(root: path, override: string) -> path {
+    let trimmed = override.trim_whitespace()
+    if trimmed != "" {
+        return trimmed.to_path()
+    }
+    return temp_root().to_path() / "opencode" / root.base_name() / "logs" / "gate.log"
+}

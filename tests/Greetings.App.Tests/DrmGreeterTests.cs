@@ -1,0 +1,209 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using Greetings.App.Views;
+
+namespace Greetings.App.Tests;
+
+public sealed class DrmGreeterTests
+{
+    [Fact]
+    public void The_drm_flag_selects_the_default_card()
+    {
+        Assert.True(Program.TryReadDrm(["--drm"], out var card, out var events));
+        Assert.Equal("/dev/dri/card0", card);
+        Assert.Empty(events);
+    }
+
+    [Fact]
+    public void The_drm_and_events_values_are_read()
+    {
+        Assert.True(Program.TryReadDrm(["--drm", "/dev/dri/card1", "--events", "/dev/input/event0,/dev/input/event3"], out var card, out var events));
+        Assert.Equal("/dev/dri/card1", card);
+        Assert.Equal(["/dev/input/event0", "/dev/input/event3"], events);
+    }
+
+    [Fact]
+    public void Without_the_flag_the_wayland_path_stays()
+    {
+        Assert.False(Program.TryReadDrm(["--self-test"], out _, out _));
+    }
+
+    [Fact]
+    public async Task Hovering_the_power_buttons_publishes_the_hover_class()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+
+                foreach (var button in new[] { greeter.View.RestartButton, greeter.View.PowerOffButton })
+                {
+                    var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), greeter.Root);
+                    Assert.NotNull(center);
+                    greeter.MoveCursor(center.Value - greeter.Cursor);
+                    Assert.Contains("hover", button.Classes);
+                }
+
+                greeter.MoveCursor(new Point(2, 2) - greeter.Cursor);
+                Assert.DoesNotContain("hover", greeter.View.RestartButton.Classes);
+                Assert.DoesNotContain("hover", greeter.View.PowerOffButton.Classes);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_click_with_the_cursor_over_sign_in_invokes_the_authenticate_command()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var commands = new List<string>();
+                greeter.View.CommandInvoked += commands.Add;
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var button = greeter.View.SignInButton;
+                Assert.True(button.Bounds.Width > 0, "the sign-in button has no layout");
+                var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(center);
+
+                greeter.MoveCursor(center.Value - greeter.Cursor);
+                var hit = greeter.View.InputHitTest(greeter.Cursor) as Control;
+                Assert.NotNull(hit as Button ?? hit?.FindAncestorOfType<Button>());
+                greeter.Click();
+
+                Assert.Equal([GreeterCommandIds.Authenticate], commands);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_click_on_the_background_invokes_no_command()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var commands = new List<string>();
+                greeter.View.CommandInvoked += commands.Add;
+
+                greeter.MoveCursor(new Point(2, 2));
+                greeter.Click();
+
+                Assert.Empty(commands);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_pointer_starts_at_the_centre_of_the_screen()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(new Point(639, 399), greeter.Cursor);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_click_without_motion_hits_the_centre_not_the_corner()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var commands = new List<string>();
+                greeter.View.CommandInvoked += commands.Add;
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                greeter.Click();
+
+                Assert.True(greeter.Cursor.X > 1 && greeter.Cursor.Y > 1);
+                Assert.Empty(commands);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_drm_root_holds_the_branded_view_over_the_background()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            try
+            {
+                var panel = Assert.IsType<Panel>(greeter.Root);
+                var view = Assert.Single(panel.Children.OfType<GreeterView>());
+                Assert.IsType<ImageBrush>(panel.Background);
+                Assert.False(greeter.Presenter.IsInitialized);
+                Assert.NotNull(view.Content);
+            }
+            finally
+            {
+                greeter.Dispose();
+            }
+        });
+    }
+}

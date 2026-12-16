@@ -1,0 +1,487 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: greetings-dependencies
+DocumentNamespace: https://github.com/benmoussa-younes/greetings/sbom/dependencies
+Creator: Tool: greetings-sbom
+Created: 2026-12-14T00:00:00Z
+
+PackageName: libc6
+SPDXID: SPDXRef-Package-libc6
+PackageVersion: 2.41-12+deb13u6
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://sourceware.org/git/glibc.git
+FilesAnalyzed: false
+PackageLicenseConcluded: LGPL-2.1-or-later
+PackageLicenseDeclared: LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libpam0g
+SPDXID: SPDXRef-Package-libpam0g
+PackageVersion: 1.7.0-5
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/linux-pam/linux-pam/releases
+FilesAnalyzed: false
+PackageLicenseConcluded: BSD-3-Clause OR GPL-2.0-or-later
+PackageLicenseDeclared: BSD-3-Clause OR GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libpam-modules
+SPDXID: SPDXRef-Package-libpam-modules
+PackageVersion: 1.7.0-5
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/linux-pam/linux-pam/releases
+FilesAnalyzed: false
+PackageLicenseConcluded: BSD-3-Clause OR GPL-2.0-or-later
+PackageLicenseDeclared: BSD-3-Clause OR GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libpam-gnome-keyring
+SPDXID: SPDXRef-Package-libpam-gnome-keyring
+PackageVersion: 48.0-1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://download.gnome.org/sources/gnome-keyring/
+FilesAnalyzed: false
+PackageLicenseConcluded: GPL-2.0-or-later
+PackageLicenseDeclared: GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: gnome-session
+SPDXID: SPDXRef-Package-gnome-session
+PackageVersion: 48.0-1+deb13u1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://download.gnome.org/sources/gnome-session/
+FilesAnalyzed: false
+PackageLicenseConcluded: GPL-2.0-or-later
+PackageLicenseDeclared: GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libdrm2
+SPDXID: SPDXRef-Package-libdrm2
+PackageVersion: 2.4.124-2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://gitlab.freedesktop.org/mesa/drm
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: libinput10
+SPDXID: SPDXRef-Package-libinput10
+PackageVersion: 1.28.1-1+deb13u1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: http://www.freedesktop.org/software/libinput/
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: libfontconfig1
+SPDXID: SPDXRef-Package-libfontconfig1
+PackageVersion: 2.15.0-2.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://www.freedesktop.org/wiki/Software/fontconfig/
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: libfreetype6
+SPDXID: SPDXRef-Package-libfreetype6
+PackageVersion: 2.13.3+dfsg-1+deb13u2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://freetype.org
+FilesAnalyzed: false
+PackageLicenseConcluded: FTL OR GPL-2.0-or-later
+PackageLicenseDeclared: FTL OR GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libegl1
+SPDXID: SPDXRef-Package-libegl1
+PackageVersion: 1.7.0-1+b2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://www.freedesktop.org/wiki/Software/glvnd/
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: libglib2.0-0t64
+SPDXID: SPDXRef-Package-libglib2.0-0t64
+PackageVersion: 2.84.4-3~deb13u5
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://download.gnome.org/sources/glib/
+FilesAnalyzed: false
+PackageLicenseConcluded: LGPL-2.1-or-later
+PackageLicenseDeclared: LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: libxkbcommon0
+SPDXID: SPDXRef-Package-libxkbcommon0
+PackageVersion: 1.7.0-2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://xkbcommon.org/
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: systemd
+SPDXID: SPDXRef-Package-systemd
+PackageVersion: 257.13-1~deb13u1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/systemd/systemd
+FilesAnalyzed: false
+PackageLicenseConcluded: LGPL-2.1-or-later
+PackageLicenseDeclared: LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: acl
+SPDXID: SPDXRef-Package-acl
+PackageVersion: 2.3.2-2+b1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://savannah.nongnu.org/projects/acl
+FilesAnalyzed: false
+PackageLicenseConcluded: GPL-2.0-or-later OR LGPL-2.1-or-later
+PackageLicenseDeclared: GPL-2.0-or-later OR LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: adduser
+SPDXID: SPDXRef-Package-adduser
+PackageVersion: 3.152
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://salsa.debian.org/debian/adduser
+FilesAnalyzed: false
+PackageLicenseConcluded: GPL-2.0-or-later
+PackageLicenseDeclared: GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: Core
+SPDXID: SPDXRef-Package-Core
+PackageVersion: 0.4.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/benmoussa-younes/core
+FilesAnalyzed: false
+PackageLicenseConcluded: LGPL-3.0-or-later
+PackageLicenseDeclared: LGPL-3.0-or-later
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia
+SPDXID: SPDXRef-Package-Avalonia
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Angle.Windows.Natives
+SPDXID: SPDXRef-Package-Avalonia.Angle.Windows.Natives
+PackageVersion: 2.1.27548.20260419
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/angle
+FilesAnalyzed: false
+PackageLicenseConcluded: BSD-3-Clause
+PackageLicenseDeclared: BSD-3-Clause
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.BuildServices
+SPDXID: SPDXRef-Package-Avalonia.BuildServices
+PackageVersion: 12.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Desktop
+SPDXID: SPDXRef-Package-Avalonia.Desktop
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Fonts.Inter
+SPDXID: SPDXRef-Package-Avalonia.Fonts.Inter
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.FreeDesktop
+SPDXID: SPDXRef-Package-Avalonia.FreeDesktop
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.FreeDesktop.AtSpi
+SPDXID: SPDXRef-Package-Avalonia.FreeDesktop.AtSpi
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.HarfBuzz
+SPDXID: SPDXRef-Package-Avalonia.HarfBuzz
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.LinuxFramebuffer
+SPDXID: SPDXRef-Package-Avalonia.LinuxFramebuffer
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Native
+SPDXID: SPDXRef-Package-Avalonia.Native
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Remote.Protocol
+SPDXID: SPDXRef-Package-Avalonia.Remote.Protocol
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Skia
+SPDXID: SPDXRef-Package-Avalonia.Skia
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Themes.Fluent
+SPDXID: SPDXRef-Package-Avalonia.Themes.Fluent
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Wayland
+SPDXID: SPDXRef-Package-Avalonia.Wayland
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.Win32
+SPDXID: SPDXRef-Package-Avalonia.Win32
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Avalonia.X11
+SPDXID: SPDXRef-Package-Avalonia.X11
+PackageVersion: 12.2.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/AvaloniaUI/Avalonia
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: HarfBuzzSharp
+SPDXID: SPDXRef-Package-HarfBuzzSharp
+PackageVersion: 8.3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: HarfBuzzSharp.NativeAssets.Linux
+SPDXID: SPDXRef-Package-HarfBuzzSharp.NativeAssets.Linux
+PackageVersion: 8.3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: HarfBuzzSharp.NativeAssets.WebAssembly
+SPDXID: SPDXRef-Package-HarfBuzzSharp.NativeAssets.WebAssembly
+PackageVersion: 8.3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: HarfBuzzSharp.NativeAssets.Win32
+SPDXID: SPDXRef-Package-HarfBuzzSharp.NativeAssets.Win32
+PackageVersion: 8.3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: HarfBuzzSharp.NativeAssets.macOS
+SPDXID: SPDXRef-Package-HarfBuzzSharp.NativeAssets.macOS
+PackageVersion: 8.3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: MicroCom.Runtime
+SPDXID: SPDXRef-Package-MicroCom.Runtime
+PackageVersion: 0.11.7
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/kekekeks/MicroCom
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Microsoft.DotNet.ILCompiler
+SPDXID: SPDXRef-Package-Microsoft.DotNet.ILCompiler
+PackageVersion: 10.0.16
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/dotnet/runtime
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Microsoft.NET.ILLink.Tasks
+SPDXID: SPDXRef-Package-Microsoft.NET.ILLink.Tasks
+PackageVersion: 10.0.16
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/dotnet/runtime
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: NWayland
+SPDXID: SPDXRef-Package-NWayland
+PackageVersion: 0.11.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/kekekeks/NWayland
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: SkiaSharp
+SPDXID: SPDXRef-Package-SkiaSharp
+PackageVersion: 3.119.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: SkiaSharp.NativeAssets.Linux
+SPDXID: SPDXRef-Package-SkiaSharp.NativeAssets.Linux
+PackageVersion: 3.119.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: SkiaSharp.NativeAssets.WebAssembly
+SPDXID: SPDXRef-Package-SkiaSharp.NativeAssets.WebAssembly
+PackageVersion: 3.119.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: SkiaSharp.NativeAssets.Win32
+SPDXID: SPDXRef-Package-SkiaSharp.NativeAssets.Win32
+PackageVersion: 3.119.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: SkiaSharp.NativeAssets.macOS
+SPDXID: SPDXRef-Package-SkiaSharp.NativeAssets.macOS
+PackageVersion: 3.119.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/mono/SkiaSharp
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: Tmds.DBus.Protocol
+SPDXID: SPDXRef-Package-Tmds.DBus.Protocol
+PackageVersion: 0.95.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/tmds/Tmds.DBus
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+
+PackageName: runtime.linux-x64.Microsoft.DotNet.ILCompiler
+SPDXID: SPDXRef-Package-runtime.linux-x64.Microsoft.DotNet.ILCompiler
+PackageVersion: 10.0.16
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://github.com/dotnet/runtime
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION

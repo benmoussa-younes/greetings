@@ -1,0 +1,29 @@
+greetings (0.1.0-1) unstable; urgency=medium
+
+  * First release: a graphical login manager for Debian. The root daemon
+    greetingsd owns tty1, grants the unprivileged greeter the DRM card and
+    input devices, authenticates through PAM and starts the GNOME session on
+    the same tty1; GDM stays installed as the fallback.
+  * The greeter draws directly on DRM/KMS with the evdev keyboard and
+    absolute-touchpad pointer backends; the session is fixed to GNOME on
+    tty1.
+  * The greeter uses the shared brand palette and flat marks: a cardless
+    centred authentication column, corner clock/status/power anchors, and
+    the new Greetings logo and dark Tide wave background.
+  * GNOME Shell's lock screen uses the daemon's GDM-compatible verifier and
+    PAM, and unlocks the session through logind after successful
+    verification. A password typed while logind is preparing for sleep stays
+    locked until after the suspend.
+  * The package installs the greetings user, the PAM service, the polkit
+    rule, the daemon and console units, and disables gdm.service without
+    removing GDM.
+  * The package ships all third-party licence texts, a complete Debian
+    copyright file and an SBOM covering the linked NuGet and Core components;
+    the default branding assets are GPL-2.0-or-later and the build honours
+    SOURCE_DATE_EPOCH for reproducible packages.
+  * The daemon launches the greeter through a posix_spawn helper, checks
+    SO_PEERCRED on its sockets, grants devices only to the current greeter
+    before a session, consumes VT signals in a dedicated pump thread and
+    enables safe kernel/clock/capability/device/IP hardening in its unit.
+
+ -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Mon, 14 Dec 2026 18:00:00 +0000

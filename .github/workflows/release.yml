@@ -1,0 +1,227 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (for example v0.1.0)'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TMPDIR: /tmp
+
+jobs:
+  gate:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gate.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
+
+  build:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            global.json
+            **/*.csproj
+
+      - name: Native AOT toolchain
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y --no-install-recommends
+          clang zlib1g-dev libfontconfig1 libfreetype6 lintian
+          dbus libglib2.0-bin shellcheck
+
+      - name: Scripts interpreter
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/scripts.tar.gz" \
+            https://github.com/benmoussa-younes/scripts/releases/download/v0.7.1/scripts_0.7.1_linux-x64.tar.gz
+          echo "399c98121ddfb27e61e4886ced0f41a6a3f91ead71b2ee13d6ccecc1e88eb325  $RUNNER_TEMP/scripts.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/scripts.tar.gz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/scripts-0.7.1/scripts" /usr/local/bin/scripts
+          test "$(scripts --version)" = "scripts 0.7.1"
+
+      - name: Gate dependencies
+        run: |
+          pipx install reuse==5.0.2
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Download the Debian package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: greetings-deb
+          path: artifacts
+
+      - name: Verify tag matches the version
+        run: |
+          version="$(sed -n 's/.*<VersionPrefix[^>]*>\([^<]*\)<\/VersionPrefix>.*/\1/p' Directory.Build.props | head -1)"
+          test -n "$version"
+          test "$version" = "${TAG#v}"
+          deb_version="$(sed -n '1s/^greetings (\([^)]*\)).*/\1/p' packaging/debian/changelog)"
+          test "$deb_version" = "${version}-1"
+
+      - name: Verify the release tag is signed and on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ref="$GITHUB_REF"
+          if [ "${ref#refs/tags/}" = "$ref" ]; then
+            ref="refs/tags/${TAG}"
+          fi
+          api_path="repos/${GH_REPO}/git"
+          api_ref="${ref#refs/}"
+          object_type="$(gh api "${api_path}/ref/${api_ref}" -q .object.type)"
+          object_sha="$(gh api "${api_path}/ref/${api_ref}" -q .object.sha)"
+          case "$object_type" in
+            tag)
+              verified="$(gh api "${api_path}/tags/${object_sha}" -q .verification.verified)"
+              ;;
+            *)
+              echo "TAG_OBJECT_UNEXPECTED: ${ref} is a ${object_type}; an annotated signed tag is required" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$verified" != "true" ]; then
+            echo "TAG_SIGNATURE_UNVERIFIED: ${ref} is not verified" >&2
+            exit 1
+          fi
+          head_sha="$(git rev-parse HEAD)"
+          tag_sha="$(git rev-list -n1 "${TAG}")"
+          if [ "$head_sha" != "$tag_sha" ]; then
+            echo "TAG_CHECKOUT_MISMATCH: HEAD ${head_sha} is not ${ref}" >&2
+            exit 1
+          fi
+          git fetch --no-tags origin \
+            "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor "$head_sha" origin/main; then
+            echo "TAG_NOT_ON_MAIN: ${head_sha} is not on origin/main" >&2
+            exit 1
+          fi
+
+      - name: Verify the Debian package
+        run: |
+          deb="$(ls artifacts/greetings_*.deb)"
+          lintian --fail-on error "$deb"
+          root="$(mktemp -d)"
+          dpkg-deb -x "$deb" "$root"
+          "$root/usr/lib/greetings/greetings" --self-test
+          "$root/usr/lib/greetings/greetingsd" --self-test
+
+      - name: Source archive
+        run: |
+          mkdir -p artifacts
+          prefix="greetings-${TAG}"
+          git archive --format=tar.gz --prefix="${prefix}/" \
+            -o "artifacts/${prefix}-src.tar.gz" HEAD
+
+      - name: Verify the source archive builds
+        run: |
+          tmp="$(mktemp -d)"
+          tar -xzf "artifacts/greetings-${TAG}-src.tar.gz" -C "$tmp"
+          cd "$tmp/greetings-${TAG}"
+          tools/scripts/binaries/core-dependency.scs
+          dotnet build Greetings.slnx -c Release
+          dotnet test Greetings.slnx -c Release --no-build
+          packaging/build-deb.sh
+          reuse lint
+
+      - name: SBOM
+        run: |
+          pipx run reuse==5.0.2 spdx > artifacts/greetings.spdx
+          cp packaging/greetings-dependencies.spdx artifacts/greetings-dependencies.spdx
+
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum ./*.deb ./*-src.tar.gz ./*.spdx > SHA256SUMS
+
+      - name: Attest build provenance
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/*
+
+      - name: Extract the changelog section
+        run: |
+          version="${TAG#v}"
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          if-no-files-found: error
+          path: |
+            artifacts/*
+            release-notes.md
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: .
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "Greetings ${TAG}" \
+              --notes-file release-notes.md \
+              artifacts/*
+          fi
+          gh release edit "$TAG" --draft=false
