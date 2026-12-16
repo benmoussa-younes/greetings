@@ -127,12 +127,15 @@ jobs:
             echo "TAG_CHECKOUT_MISMATCH: HEAD ${head_sha} is not ${ref}" >&2
             exit 1
           fi
-          git fetch --no-tags origin \
-            "+refs/heads/main:refs/remotes/origin/main"
-          if ! git merge-base --is-ancestor "$head_sha" origin/main; then
-            echo "TAG_NOT_ON_MAIN: ${head_sha} is not on origin/main" >&2
-            exit 1
-          fi
+          status="$(gh api "repos/${GH_REPO}/compare/${head_sha}...main" -q .status)"
+          case "$status" in
+            ahead|identical)
+              ;;
+            *)
+              echo "TAG_NOT_ON_MAIN: ${head_sha} is not an ancestor of origin/main (${status})" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Verify the Debian package
         run: |
