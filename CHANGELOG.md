@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
 ### Fixed
 
 - The package only disables `gdm.service` and `greetd.service` when their unit
@@ -158,4 +160,6 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.1
 [0.1.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.0
