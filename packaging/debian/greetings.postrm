@@ -11,7 +11,7 @@ if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
                 /etc/systemd/system/display-manager.service || true
             echo "greetings: gdm.service is the display manager again." >&2
         else
-            echo "greetings: no display manager is installed; install gdm3 before rebooting." >&2
+            echo "greetings: no display manager is installed; install one before rebooting." >&2
         fi
     fi
 fi

@@ -14,4 +14,4 @@ scripts run  tools/scripts/binaries/gate.scs
 
 One concern per commit, English and imperative subject, a body that says why.
 The gate must print `VERDICT: PASS` and the owner reviews the change. Never
-remove GDM, never run the greeter as root, never log a password.
+never run the greeter as root, never log a password.

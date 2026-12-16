@@ -36,4 +36,4 @@ security of the machine.
 - The lock verifier checks the peer uid against the running session user and
   calls logind `UnlockSession` only after PAM succeeds.
 - The last session of an account is owner-only state under `/var/lib/greetings`.
-- GDM stays installed; the package disables its unit and never removes it.
+- The package disables `gdm.service` and never removes a package it does not own.

@@ -21,7 +21,7 @@ and this project adheres to
   the terminal over the root:greetings socket `/run/greetings/greetings.sock`,
   and speaks the greetd-compatible IPC on `/run/greetings/greetd.sock`.
 - PAM authentication in a per-attempt worker process, with the service
-  `packaging/pam.d/greetings` modelled on Debian's `gdm-password` (`nologin`,
+  `packaging/pam.d/greetings` modelled on Debian's GNOME display-manager PAM service (`nologin`,
   the `common-*` stacks, `loginuid`, locale environment, gnome-keyring).
 - The same-VT handover: the GNOME session starts on the same tty1, the daemon
   keeps the granted DRM file open, drops master, and the greeter's last frame
@@ -56,14 +56,14 @@ and this project adheres to
   background is the dark Tide wave.
 - The greeter shows the edition footer at the bottom left, with
   `Workstation Edition` in large bold type, and the Workstation badge at the
-  bottom centre like GDM; both are configurable (`footer`, `badgePath`).
+  bottom centre; both are configurable (`footer`, `badgePath`).
 - The sign-in column is a translucent brand card with an account avatar, a
   labelled password field with a Show/Hide reveal control, a focus accent,
   an inline alert banner and an arrowed Sign in button.
 - Deployment uses `apt-get install --reinstall`, never during a live session.
-- Rollback: `systemctl disable --now greetingsd`, restore the
-  `display-manager.service` symlink to `gdm3.service`,
-  `systemctl enable --now gdm`.
+- Rollback: remove the package (`dpkg -r greetings`), or disable
+  `greetingsd.service` and point `display-manager.service` at the previous
+  display manager.
 
 ### Fixed
 

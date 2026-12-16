@@ -34,7 +34,7 @@ they are present. The package:
   `/usr/share/polkit-1/rules.d/50-greetings.rules` and the unit
   `/usr/lib/systemd/system/greetingsd.service`;
 - disables `gdm.service`, enables `greetingsd.service` and points
-  `display-manager.service` at it; GDM stays installed.
+  `display-manager.service` at it.
 
 The daemon claims tty1 (`VT_PROCESS` + `KD_GRAPHICS`, echo off) and listens on
 `/run/greetings/greetings.sock` (root:greetings, device grant) and on
@@ -126,16 +126,11 @@ sudo greetings --release-vt /dev/tty1
 
 ## Rollback
 
-```sh
-sudo systemctl disable --now greetingsd
-sudo ln -sf /usr/lib/systemd/system/gdm3.service /etc/systemd/system/display-manager.service
-sudo systemctl enable --now gdm
-```
-
-GDM was never removed, so the test host boots to GDM again. Removing the
-package also rolls back: `sudo dpkg -r greetings` — its `prerm` stops and
-disables `greetingsd.service` and `greetings-console.service`, and its `postrm`
-points `display-manager.service` back at `gdm3`.
+The package rolls back on removal: `sudo dpkg -r greetings` — its `prerm`
+stops and disables `greetingsd.service` and `greetings-console.service`, and
+its `postrm` restores the `display-manager.service` alias. To switch by hand
+without removing the package, disable `greetingsd.service`, point
+`display-manager.service` at the host's display manager and enable it.
 
 ## Troubleshooting
 
@@ -163,12 +158,12 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `build-deb.sh` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
 | `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service` |
 | `systemd/greetings-console.service` | gives tty1 the text console back at poweroff/reboot; a restart keeps it in graphics mode |
-| `pam.d/greetings` | the PAM service, modelled on Debian's `gdm-password`: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
+| `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
 | `polkit/50-greetings.rules` | the two logind power actions for the `greetings` user only, nothing else |
 | `debian/control` | source and package metadata, dependencies and description |
-| `debian/greetings.postinst` | creates the `greetings` user and `/var/lib/greetings`, disables `gdm.service` (and `greetd.service` if present), enables `greetingsd.service` and `greetings-console.service`, points `display-manager.service` at the daemon |
+| `debian/greetings.postinst` | creates the `greetings` user and `/var/lib/greetings`, disables competing display-manager units when present, enables `greetingsd.service` and `greetings-console.service`, points `display-manager.service` at the daemon |
 | `debian/greetings.prerm` | on removal, stops `greetingsd.service` and disables `greetingsd.service` and `greetings-console.service` |
-| `debian/greetings.postrm` | on removal, restores the `gdm3` `display-manager.service` alias; on purge, removes `/var/lib/greetings` and the `greetings` user and group |
+| `debian/greetings.postrm` | on removal, restores the `display-manager.service` alias; on purge, removes `/var/lib/greetings` and the `greetings` user and group |
 | `debian/greetings.1` | the man page of the `greetings` binary |
 | `debian/changelog`, `debian/copyright`, `debian/greetings.lintian-overrides` | the Debian changelog, the copyright file and the lintian overrides |
 | `presets/workstation.json`, `presets/server.json` | ready-made branding presets shipped under `/usr/share/bitcrafts/greetings/presets/` |
@@ -202,14 +197,7 @@ sudo dpkg -r greetings
 ```
 
 The package's `prerm` stops and disables `greetingsd.service` and
-`greetings-console.service`, and its `postrm` points `display-manager.service`
-back at `gdm3`, so the next boot reaches GDM. To switch by hand, without
-removing the package:
-
-```sh
-sudo systemctl disable --now greetingsd
-sudo ln -sf /usr/lib/systemd/system/gdm3.service /etc/systemd/system/display-manager.service
-sudo systemctl enable --now gdm
-```
-
-GDM is never removed, so the fallback is a symlink and a reboot.
+`greetings-console.service`, and its `postrm` restores the
+`display-manager.service` alias. To switch by hand, without removing the
+package, disable `greetingsd.service` and point `display-manager.service` at
+the previous display manager.

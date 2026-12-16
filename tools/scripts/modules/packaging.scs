@@ -162,7 +162,7 @@ function sources(base: path) -> list<string> {
     }
     for forbidden in ["systemctl stop gdm.service", "remove gdm", "purge gdm"] {
         if postinst.contains(forbidden) {
-            problems.append("packaging/debian/greetings.postinst: `{forbidden}` would end the operator's session or drop the fallback")
+            problems.append("packaging/debian/greetings.postinst: `{forbidden}` would end the operator's session or remove the display manager")
         }
     }
     for expected in ["gdm3.service", "display-manager.service"] {

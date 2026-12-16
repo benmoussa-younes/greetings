@@ -1,6 +1,6 @@
 # Greetings
 
-Greetings is a graphical login manager for Debian that replaces GDM: the root
+Greetings is a graphical login manager for Debian: the root
 daemon `greetingsd` owns tty1, authenticates through PAM and starts the GNOME
 session on the same tty1, while the full-screen Avalonia greeter draws directly
 on DRM/KMS.
@@ -13,8 +13,7 @@ For a Debian GNOME workstation that wants a small, auditable login stack
 instead of a full display-manager suite. The unprivileged greeter never
 elevates and speaks only a local JSON IPC protocol to `greetingsd`, which owns
 the virtual terminal, PAM in a per-attempt worker and the session. Authentication
-hands the GNOME session over on the same tty1 without a console flash. GDM stays
-installed but disabled, one `systemctl` away, and the package never removes it.
+hands the GNOME session over on the same tty1 without a console flash.
 
 The binaries require an x86-64-v3 processor (Haswell, 2013 or later).
 
@@ -38,8 +37,8 @@ sudo greetings --vt-mode /dev/tty1
 ```
 
 The last command prints `graphics` when the greeter owns tty1. The detailed
-procedure, the acceptance checks, the hardening notes and the rollback to GDM
-are in [`packaging/INSTALL.md`](packaging/INSTALL.md).
+procedure, the acceptance checks, the hardening notes and the rollback
+procedure are in [`packaging/INSTALL.md`](packaging/INSTALL.md).
 
 ## Help
 

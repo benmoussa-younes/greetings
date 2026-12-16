@@ -1,6 +1,6 @@
 # AGENTS.md — Greetings
 
-A graphical login manager for a Debian host, replacing GDM. The root daemon
+A graphical login manager for a Debian host. The root daemon
 `greetingsd` owns tty1 (`VT_PROCESS` + `KD_GRAPHICS`, echo off), hands the
 unprivileged greeter the DRM card, the input devices and the terminal over a
 root:greetings socket, authenticates through PAM in a per-attempt worker
@@ -88,8 +88,8 @@ that is not `CORE_COMMIT` and a dirty tree; the remediation is
   protocol and nothing else.
 - The last session of an account is the only state on disk, owner-only under
   `/var/lib/greetings/last-session/`, written atomically.
-- GDM stays installed: the package disables `gdm.service` and never removes the
-  package, so the fallback is one `systemctl` away.
+- The package disables `gdm.service` and never removes a package it does not
+  own.
 - A vulnerability report is private: follow `SECURITY.md`.
 
 ## Repository facts

@@ -79,7 +79,6 @@ Architecture: amd64
 Maintainer: Younes Benmoussa <younes.benmoussa@bit-crafts.com>
 Installed-Size: $installed_size
 Depends: libc6, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, systemd, adduser
-Suggests: gdm3
 Section: admin
 Priority: optional
 Homepage: https://github.com/benmoussa-younes/greetings
@@ -94,8 +93,8 @@ Description: graphical login manager for Debian with a Greetings daemon
  .
  The binaries require an x86-64-v3 processor (Haswell, 2013 or later).
  .
- The package installs the greetings user, the daemon unit, the PAM service and
- it disables gdm.service. GDM stays installed and remains the fallback.
+ The package installs the greetings user, the daemon unit, the PAM service,
+ the polkit rule and the systemd units.
 EOF
 
 sed '/^#DEBHELPER#$/d' "$repo/packaging/debian/greetings.postinst" > "$pkg/DEBIAN/postinst"
