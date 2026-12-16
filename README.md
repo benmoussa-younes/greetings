@@ -40,6 +40,27 @@ The last command prints `graphics` when the greeter owns tty1. The detailed
 procedure, the acceptance checks, the hardening notes and the rollback
 procedure are in [`packaging/INSTALL.md`](packaging/INSTALL.md).
 
+## Configuration
+
+The optional branding file is `/etc/bitcrafts/greetings/config.json` (installed
+as a conffile by the package); without it the embedded defaults are used, and a
+malformed file is ignored. Colours are `accentColor` and `textColor` in hex RGB,
+for example:
+
+```json
+{
+  "title": "Welcome",
+  "backgroundPath": "/usr/share/bitcrafts/greetings/background.png",
+  "logoPath": "/usr/share/bitcrafts/greetings/logo.png",
+  "accentColor": "#10B981",
+  "textColor": "#E6F1EC"
+}
+```
+
+`title`, `footer` and `badgePath` are also available. A missing background or
+logo falls back to the embedded asset; an unreadable colour falls back to the
+default.
+
 ## Help
 
 - Issues: <https://github.com/benmoussa-younes/greetings/issues>
