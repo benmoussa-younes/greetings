@@ -113,6 +113,12 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         var terminal = claimed.Value;
         _terminal = terminal;
+        var guard = new Thread(() => GuardConsole(cancellationToken))
+        {
+            IsBackground = true,
+            Name = "vt-guard",
+        };
+        guard.Start();
         QuitPlymouth();
         if (!terminal.Reclaim())
         {
@@ -139,12 +145,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             Name = "vt-monitor",
         };
         monitor.Start();
-        var guard = new Thread(() => GuardConsole(cancellationToken))
-        {
-            IsBackground = true,
-            Name = "vt-guard",
-        };
-        guard.Start();
 
         try
         {
@@ -427,11 +427,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     {
         while (!cancellationToken.IsCancellationRequested && !_stopping)
         {
-            if (_sessionRunning)
-            {
-                GuardConsole();
-            }
-
+            GuardConsole();
             Thread.Sleep(ConsoleGuardInterval);
         }
     }
