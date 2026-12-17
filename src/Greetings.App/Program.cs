@@ -19,7 +19,7 @@ internal static class Program
 {
     internal const string ApplicationId = "greetings";
 
-    internal const string Vendor = "bitcrafts";
+    internal const string Vendor = "benmoussa";
 
     internal const string Application = "greetings";
 

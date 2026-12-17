@@ -114,6 +114,7 @@ that is not `CORE_COMMIT` and a dirty tree; the remediation is
   `CC-BY-SA-4.0`.
 - Core pin `v0.4.2`; the binaries are `greetings` and `greetingsd`; the system
   user is `greetings`; the Wayland app id is `greetings`.
+- The packaged config under `/etc/bitcrafts/greetings/` and assets under `/usr/share/bitcrafts/greetings/` are the documented system-path exception; user XDG paths use vendor `benmoussa`.
 - Configuration is `/etc/bitcrafts/greetings/config.json`, with embedded
   defaults when it is absent or broken. Assets are
   `/usr/share/bitcrafts/greetings/`.
