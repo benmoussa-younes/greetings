@@ -29,7 +29,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private readonly ServiceNotifier _notifier = new(Environment.GetEnvironmentVariable);
     private SafeFileHandle? _heldCard;
     private long _lastWatchdog;
-    private long _lastSessionCheck;
     private string? _sessionUser;
     private volatile string? _adopted;
     private int _sessionStarted;
@@ -52,6 +51,14 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private const long GraphicsQuiet = 50;
 
     private const int FrameBudget = 500;
+
+    private const int MonitorInterval = 100;
+
+    private const int ConsoleGuardInterval = 5;
+
+    private const int ConsoleClearInterval = 100;
+
+    private long _lastConsoleClear;
     private IVtOwnership? _terminal;
     private int _greeter;
     private volatile bool _sessionRunning;
@@ -132,6 +139,12 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             Name = "vt-monitor",
         };
         monitor.Start();
+        var guard = new Thread(() => GuardConsole(cancellationToken))
+        {
+            IsBackground = true,
+            Name = "vt-guard",
+        };
+        guard.Start();
 
         try
         {
@@ -190,6 +203,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         else
         {
             _terminal?.SetGraphics();
+            _terminal?.Clear();
         }
 
         return true;
@@ -371,16 +385,54 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     internal void CheckAdopted()
     {
         var adopted = _adopted;
-        if (adopted is null || Environment.TickCount64 - _lastSessionCheck < 1000)
+        if (adopted is null)
         {
             return;
         }
 
-        _lastSessionCheck = Environment.TickCount64;
         if (SessionLookup(_greeterTerminal) is null)
         {
             Console.Error.WriteLine($"greetingsd: the adopted session of {adopted} ended; the greeter returns.");
             OnSessionEnded(0);
+        }
+    }
+
+    internal void GuardConsole()
+    {
+        var terminal = _terminal;
+        if (terminal is null)
+        {
+            return;
+        }
+
+        if (terminal.ConsoleMode() != 1)
+        {
+            _ = terminal.SetGraphics();
+            terminal.Clear();
+            _lastConsoleClear = Environment.TickCount64;
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        if (now - _lastConsoleClear < ConsoleClearInterval)
+        {
+            return;
+        }
+
+        _lastConsoleClear = now;
+        terminal.Clear();
+    }
+
+    private void GuardConsole(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && !_stopping)
+        {
+            if (_sessionRunning)
+            {
+                GuardConsole();
+            }
+
+            Thread.Sleep(ConsoleGuardInterval);
         }
     }
 
@@ -421,7 +473,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            Thread.Sleep(200);
+            Thread.Sleep(MonitorInterval);
             if (cancellationToken.IsCancellationRequested || _stopping)
             {
                 return;

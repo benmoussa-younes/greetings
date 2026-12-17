@@ -113,12 +113,15 @@ goes to sleep locked. If logind is unreachable or times out on the read, the
 guard falls back to the normal unlock path (worst case about 10 s of latency on
 a worker thread, not the main loop).
 
-### The console at restart and shutdown
+### The console at logout, restart and shutdown
 
-The daemon keeps tty1 in graphics mode when it stops, so
-`systemctl restart greetingsd` shows no text console. The
-`greetings-console.service` unit gives the text console back at
-poweroff/reboot. A manual `systemctl stop greetingsd` leaves tty1 black:
+The daemon keeps tty1 in graphics mode across session teardown and stops, and
+clears the console buffer while a session runs; logind's VT restore during
+logout does not show the text console. At poweroff/reboot Plymouth owns the
+shutdown screen; `greetings-console.service` is skipped when
+`/usr/sbin/plymouthd` is installed and only restores the text console on hosts
+without Plymouth. A manual `systemctl stop greetingsd` leaves tty1 in graphics
+mode:
 
 ```sh
 sudo greetings --release-vt /dev/tty1
@@ -157,7 +160,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | --- | --- |
 | `build-deb.sh` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
 | `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service` |
-| `systemd/greetings-console.service` | gives tty1 the text console back at poweroff/reboot; a restart keeps it in graphics mode |
+| `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
 | `polkit/50-greetings.rules` | the two logind power actions for the `greetings` user only, nothing else |
 | `debian/control` | source and package metadata, dependencies and description |
@@ -180,7 +183,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `/etc/bitcrafts/greetings/config.json` | the optional branding file (conffile) |
 | `/etc/pam.d/greetings` | the PAM service |
 | `/usr/lib/systemd/system/greetingsd.service` | the daemon unit owning tty1 |
-| `/usr/lib/systemd/system/greetings-console.service` | restores the text console at shutdown |
+| `/usr/lib/systemd/system/greetings-console.service` | restores the text console at shutdown when Plymouth is absent |
 | `/usr/share/polkit-1/rules.d/50-greetings.rules` | logind power actions for the `greetings` user only |
 | `/var/lib/greetings/last-session/` | the session last used, per account |
 | `/usr/share/man/man1/greetings.1.gz` | the man page |
