@@ -1,3 +1,14 @@
+greetings (0.1.3-1) unstable; urgency=medium
+
+  * Keep tty1 in graphics mode and clear the console buffer across the
+    Plymouth-to-greeter boot handoff, session teardown and greeter display,
+    so the text console is not flashed on boot or logout.
+  * Skip greetings-console.service when Plymouth is installed, so the
+    shutdown and reboot splash keeps the screen instead of systemd's wall
+    broadcast console.
+
+ -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Thu, 17 Dec 2026 00:16:00 +0000
+
 greetings (0.1.2-1) unstable; urgency=medium
 
   * Ignore logind's .ref session reference FIFOs when looking up a session

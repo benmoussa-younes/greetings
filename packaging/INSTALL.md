@@ -7,7 +7,7 @@ host. Nothing is installed on the build host.
 
 ```sh
 ./packaging/build-deb.sh
-scp artifacts/greetings_0.1.2-1_amd64.deb <user>@<test-host>:
+scp artifacts/greetings_0.1.3-1_amd64.deb <user>@<test-host>:
 ```
 
 `tools/scripts/binaries/deploy.scs --host <test-host>` does both and prints the
@@ -18,7 +18,7 @@ commands to run; it never installs anything itself.
 On the test host, as root, never during a live session:
 
 ```sh
-sudo apt-get install --reinstall ./greetings_0.1.2-1_amd64.deb
+sudo apt-get install --reinstall ./greetings_0.1.3-1_amd64.deb
 sudo systemctl restart greetingsd
 ```
 

@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-17
+
 ### Fixed
 
 - The daemon keeps tty1 in graphics mode and clears the console buffer across
@@ -182,7 +184,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.3
 [0.1.2]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.2
 [0.1.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.1
 [0.1.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.0

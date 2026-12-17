@@ -110,7 +110,7 @@ that is not `CORE_COMMIT` and a dirty tree; the remediation is
 - The product is `Greetings`. The code prefix is `Greetings.` for the
   assemblies, the namespaces and the test projects; the binaries and the system
   user stay `greetings` and `greetingsd`.
-- Product version `0.1.2`; licence `GPL-3.0-or-later`; documentation
+- Product version `0.1.3`; licence `GPL-3.0-or-later`; documentation
   `CC-BY-SA-4.0`.
 - Core pin `v0.4.2`; the binaries are `greetings` and `greetingsd`; the system
   user is `greetings`; the Wayland app id is `greetings`.
