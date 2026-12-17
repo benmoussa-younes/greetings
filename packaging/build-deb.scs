@@ -1,0 +1,421 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let packaging_directory = process.script_path().parent()
+let repo = packaging_directory.parent()
+
+function fail(message: string) -> unit {
+    io.write_standard_error_line(message)
+    process.exit_with_code(1)
+}
+
+function write_text(content: string, target: path, label: string) -> unit {
+    match filesystem.write_file_overwrite(content, target) {
+        ok(_) => {
+        }
+        error(failure) => fail("{label}: {failure.kind}: {failure.message}")
+    }
+}
+
+function make_directories(target: path, label: string) -> unit {
+    match filesystem.make_directory_tree(target) {
+        ok(_) => {
+        }
+        error(failure) => fail("{label}: {failure.kind}: {failure.message}")
+    }
+}
+
+function copy_file(source: path, destination: path, label: string) -> unit {
+    match filesystem.copy_file_overwrite(source_path = source, destination_path = destination) {
+        ok(_) => {
+        }
+        error(failure) => fail("{label}: {failure.kind}: {failure.message}")
+    }
+}
+
+function run_checked(program: string, arguments: list<string>, cwd: path) -> string {
+    match process.run(process.request(program, arguments).with_working_directory(cwd)) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                fail("{program}: exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+            }
+            return completed.standard_output
+        }
+        error(failure) => {
+            fail("{program}: {failure.kind}: {failure.message}")
+            return ""
+        }
+    }
+}
+
+function run_visible(program: string, arguments: list<string>, cwd: path, environment_overlay: map<string, string>) -> unit {
+    match process.run_inherit(process.request(program, arguments).with_working_directory(cwd).with_environment(environment_overlay)) {
+        ok(exit_code) => {
+            if exit_code != 0 {
+                fail("{program}: exit {exit_code}")
+            }
+        }
+        error(failure) => fail("{program}: {failure.kind}: {failure.message}")
+    }
+}
+
+function read_version(root: path) -> string {
+    let props = match filesystem.read_file(root / "Directory.Build.props") {
+        ok(content) => content
+        error(_) => ""
+    }
+    match props.capture_groups("<VersionPrefix[^>]*>([^<]*)</VersionPrefix>") {
+        ok(groups) => {
+            return groups.get_at_index(1).value_or("").trim_whitespace()
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function remove_debug_files(root: path) -> unit {
+    match filesystem.walk_directory(root) {
+        ok(report) => {
+            if report.skipped_paths.length() > 0 {
+                fail("cannot read every entry under {root.to_string()}")
+            }
+            for entry in report.entries {
+                if entry.kind == "file" {
+                    let extension = entry.path.extension()
+                    if extension == "dbg" or extension == "pdb" or extension == "xml" {
+                        match filesystem.remove_file(entry.path) {
+                            ok(_) => {
+                            }
+                            error(failure) => fail("remove {entry.path.to_string()}: {failure.kind}")
+                        }
+                    }
+                }
+            }
+        }
+        error(failure) => fail("walk {root.to_string()}: {failure.kind}")
+    }
+}
+
+function payload_size_kib(root: path) -> integer {
+    let mutable total = 0
+    match filesystem.walk_directory(root) {
+        ok(report) => {
+            if report.skipped_paths.length() > 0 {
+                fail("cannot read every entry under {root.to_string()}")
+            }
+            for entry in report.entries {
+                if entry.kind == "file" or entry.kind == "symlink" {
+                    match filesystem.get_path_status(entry.path) {
+                        ok(status) => {
+                            total += status.size_bytes
+                        }
+                        error(failure) => fail("stat {entry.path.to_string()}: {failure.kind}")
+                    }
+                }
+            }
+        }
+        error(failure) => fail("walk {root.to_string()}: {failure.kind}")
+    }
+    return (total + 1023) / 1024
+}
+
+function strip_helper_lines(text: string) -> string {
+    let mutable kept: list<string> = []
+    for line in text.split("\n") {
+        if line != "#DEBHELPER#" {
+            kept.append(line)
+        }
+    }
+    return kept.join("\n")
+}
+
+function read_text(target: path, label: string) -> string {
+    match filesystem.read_file(target) {
+        ok(content) => {
+            return content
+        }
+        error(failure) => {
+            fail("{label}: {failure.kind}")
+            return ""
+        }
+    }
+}
+
+function write_md5sums(package_root: path) -> unit {
+    let mutable relative_paths: list<string> = []
+    let prefix = package_root.to_string() + "/"
+    for name in ["usr", "etc"] {
+        let root = package_root / name
+        if not filesystem.path_exists(root) {
+            continue
+        }
+        match filesystem.walk_directory(root) {
+            ok(report) => {
+                if report.skipped_paths.length() > 0 {
+                    fail("cannot read every entry under {root.to_string()}")
+                }
+                for entry in report.entries {
+                    if entry.kind == "file" {
+                        let full = entry.path.to_string()
+                        if full.starts_with(prefix) {
+                            relative_paths.append(full.strip_prefix(prefix))
+                        }
+                    }
+                }
+            }
+            error(failure) => fail("walk {root.to_string()}: {failure.kind}")
+        }
+    }
+    let ordered = relative_paths.sorted()
+    let mutable content = ""
+    if ordered.length() > 0 {
+        content = run_checked("md5sum", ordered, package_root)
+    }
+    write_text(content, package_root / "DEBIAN/md5sums", "write md5sums")
+}
+
+function package_date_epoch(changelog_text: string) -> string {
+    let mutable date_text = ""
+    for line in changelog_text.split("\n") {
+        if line.starts_with(" -- ") {
+            match line.capture_groups("^ -- .*  (.+)$") {
+                ok(groups) => {
+                    date_text = groups.get_at_index(1).value_or("").trim_whitespace()
+                }
+                error(_) => {
+                }
+            }
+            break
+        }
+    }
+    if date_text != "" {
+        match process.run(process.request("date", ["-u", "-d", date_text, "+%s"])) {
+            ok(completed) => {
+                if completed.exit_code == 0 {
+                    return completed.standard_output.trim_whitespace()
+                }
+            }
+            error(_) => {
+            }
+        }
+    }
+    return "{time.unix_seconds()}"
+}
+
+function source_date_epoch(changelog_text: string) -> string {
+    match environment.get_variable("SOURCE_DATE_EPOCH") {
+        ok(value) => {
+            if value != "" {
+                return value
+            }
+        }
+        error(_) => {
+        }
+    }
+    return package_date_epoch(changelog_text)
+}
+
+function control_text(version: string, installed_size: integer) -> string {
+    return "Package: greetings\n" +
+    "Version: {version}-1\n" +
+    "Architecture: amd64\n" +
+    "Maintainer: Younes Benmoussa <younes.benmoussa@bit-crafts.com>\n" +
+    "Installed-Size: {installed_size}\n" +
+    "Depends: libc6, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, systemd, adduser\n" +
+    "Section: admin\n" +
+    "Priority: optional\n" +
+    "Homepage: https://github.com/benmoussa-younes/greetings\n" +
+    "Description: graphical login manager for Debian with a Greetings daemon\n" +
+    " Greetings is a small login manager: a full-screen Avalonia greeter drawn\n" +
+    " directly on DRM/KMS, and a root daemon that owns the greeter terminal,\n" +
+    " authenticates through PAM and starts the GNOME session on its own terminal.\n" +
+    " .\n" +
+    " The greeter is unprivileged and never elevates: the daemon passes it the\n" +
+    " card, the input devices and the terminal, the typed value travels only over a\n" +
+    " private root-owned socket to PAM, and the session runs as the account.\n" +
+    " .\n" +
+    " The binaries require an x86-64-v3 processor (Haswell, 2013 or later).\n" +
+    " .\n" +
+    " The package installs the greetings user, the daemon unit, the PAM service,\n" +
+    " the polkit rule and the systemd units.\n"
+}
+
+function config_text() -> string {
+    return "\{\n" +
+    "  \"title\": \"Welcome\",\n" +
+    "  \"backgroundPath\": \"/usr/share/bitcrafts/greetings/background.png\",\n" +
+    "  \"logoPath\": \"/usr/share/bitcrafts/greetings/logo.png\",\n" +
+    "  \"accentColor\": \"#10B981\",\n" +
+    "  \"textColor\": \"#E6F1EC\",\n" +
+    "  \"footer\": \"Workstation Edition - DEBIAN · SYSTEMD · WAYLAND · GNOME\",\n" +
+    "  \"badgePath\": \"/usr/share/bitcrafts/greetings/workstation-logo.png\"\n" +
+    "\}\n"
+}
+
+let version = read_version(repo)
+if version == "" {
+    fail("VersionPrefix not found in Directory.Build.props")
+}
+if not filesystem.path_exists(repo / "build-dependencies/core/src/Core/Core.csproj") {
+    fail("Core is missing: run tools/scripts/binaries/core-dependency.scs")
+}
+match process.find_program_path("dotnet") {
+    ok(_) => {
+    }
+    error(_) => fail("dotnet is missing")
+}
+match process.find_program_path("dpkg-deb") {
+    ok(_) => {
+    }
+    error(_) => fail("dpkg-deb is missing (install dpkg-dev)")
+}
+
+let dotnet_environment: map<string, string> = {
+    "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1",
+}
+
+let stage = match filesystem.make_temporary_directory("greetings-deb-") {
+    ok(directory) => directory
+    error(failure) => {
+        fail("make temporary directory: {failure.kind}")
+        p"."
+    }
+}
+process.defer(() => filesystem.remove_directory_tree(stage).ignore_error())
+let package_root = stage / "pkg"
+
+for relative in [
+    "DEBIAN",
+    "usr/lib/greetings",
+    "usr/bin",
+    "usr/share/bitcrafts/greetings",
+    "usr/share/doc/greetings",
+    "usr/share/man/man1",
+    "etc/bitcrafts/greetings",
+    "usr/share/bitcrafts/greetings/presets",
+    "usr/share/polkit-1/rules.d",
+    "usr/lib/systemd/system",
+    "usr/share/lintian/overrides",
+    "etc/pam.d",
+] {
+    make_directories(package_root / relative, "mkdir {relative}")
+}
+
+let app_output = (package_root / "usr/lib/greetings").to_string()
+run_visible("dotnet", ["publish", (repo / "src/Greetings.App/Greetings.App.csproj").to_string(), "-c", "Release", "-r", "linux-x64", "-p:DebugType=none", "-o", app_output], repo, dotnet_environment)
+run_visible("dotnet", ["publish", (repo / "src/Greetings.Daemon/Greetings.Daemon.csproj").to_string(), "-c", "Release", "-r", "linux-x64", "-p:DebugType=none", "-o", app_output], repo, dotnet_environment)
+
+remove_debug_files(package_root / "usr/lib/greetings")
+match process.find_program_path("strip") {
+    ok(_) => {
+        match process.run(process.request("strip", ["--strip-unneeded", (package_root / "usr/lib/greetings/libSkiaSharp.so").to_string(), (package_root / "usr/lib/greetings/libHarfBuzzSharp.so").to_string()])) {
+            ok(_) => {
+            }
+            error(_) => {
+            }
+        }
+    }
+    error(_) => {
+    }
+}
+
+match filesystem.make_symbolic_link(target_path = "../lib/greetings/greetings".to_path(), link_path = package_root / "usr/bin/greetings") {
+    ok(_) => {
+    }
+    error(failure) => fail("symlink usr/bin/greetings: {failure.kind}")
+}
+
+let share_destination = package_root / "usr/share/bitcrafts/greetings"
+for name in ["background.png", "logo.png", "workstation-logo.png"] {
+    copy_file(source = repo / "src/Greetings.App/Assets" / name, destination = share_destination / name, label = "copy {name}")
+}
+copy_file(source = repo / "packaging/systemd/greetingsd.service", destination = package_root / "usr/lib/systemd/system/greetingsd.service", label = "copy greetingsd.service")
+copy_file(source = repo / "packaging/systemd/greetings-console.service", destination = package_root / "usr/lib/systemd/system/greetings-console.service", label = "copy greetings-console.service")
+copy_file(source = repo / "packaging/polkit/50-greetings.rules", destination = package_root / "usr/share/polkit-1/rules.d/50-greetings.rules", label = "copy polkit rule")
+copy_file(source = repo / "packaging/presets/workstation.json", destination = share_destination / "presets/workstation.json", label = "copy workstation preset")
+copy_file(source = repo / "packaging/presets/server.json", destination = share_destination / "presets/server.json", label = "copy server preset")
+copy_file(source = repo / "packaging/pam.d/greetings", destination = package_root / "etc/pam.d/greetings", label = "copy pam service")
+write_text(config_text(), package_root / "etc/bitcrafts/greetings/config.json", "write config.json")
+
+let documents = package_root / "usr/share/doc/greetings"
+for name in ["NOTICE", "THIRD-PARTY", "SECURITY.md"] {
+    copy_file(source = repo / name, destination = documents / name, label = "copy {name}")
+}
+match filesystem.list_directory(repo / "LICENSES") {
+    ok(entries) => {
+        for entry in entries {
+            if entry.kind == "file" and entry.path.extension() == "txt" {
+                copy_file(source = entry.path, destination = documents / entry.path.base_name(), label = "copy licence {entry.path.base_name()}")
+            }
+        }
+    }
+    error(failure) => fail("list LICENSES: {failure.kind}")
+}
+copy_file(source = repo / "packaging/debian/copyright", destination = documents / "copyright", label = "copy copyright")
+
+match process.pipeline_to_file_overwrite(
+    [process.request("gzip", ["-9", "-n", "-c", (repo / "packaging/debian/greetings.1").to_string()])],
+    package_root / "usr/share/man/man1/greetings.1.gz") {
+    ok(_) => {
+    }
+    error(failure) => fail("gzip man page: {failure.kind}: {failure.message}")
+}
+
+let installed_size = payload_size_kib(package_root)
+write_text(control_text(version, installed_size), package_root / "DEBIAN/control", "write DEBIAN/control")
+
+for name in ["postinst", "postrm", "prerm"] {
+    let source = repo / "packaging/debian" / "greetings.{name}"
+    let content = strip_helper_lines(read_text(source, "read {name}"))
+    let destination = package_root / "DEBIAN" / name
+    write_text(content, destination, "write {name}")
+    match filesystem.set_permissions(destination, 0o755) {
+        ok(_) => {
+        }
+        error(failure) => fail("chmod {name}: {failure.kind}")
+    }
+}
+write_text("/etc/bitcrafts/greetings/config.json\n/etc/pam.d/greetings\n", package_root / "DEBIAN/conffiles", "write conffiles")
+copy_file(source = repo / "packaging/debian/greetings.lintian-overrides", destination = package_root / "usr/share/lintian/overrides/greetings", label = "copy lintian overrides")
+match process.pipeline_to_file_overwrite(
+    [process.request("gzip", ["-9", "-n", "-c", (repo / "packaging/debian/changelog").to_string()])],
+    documents / "changelog.Debian.gz") {
+    ok(_) => {
+    }
+    error(failure) => fail("gzip changelog: {failure.kind}: {failure.message}")
+}
+
+let _ = run_checked("find", [package_root.to_string(), "-type", "d", "-exec", "chmod", "0755", "\{\}", "+"], repo)
+let _ = run_checked("find", [package_root.to_string(), "-type", "f", "-exec", "chmod", "0644", "\{\}", "+"], repo)
+for relative in ["usr/lib/greetings/greetings", "usr/lib/greetings/greetingsd", "DEBIAN/postinst", "DEBIAN/postrm", "DEBIAN/prerm"] {
+    let target = package_root / relative
+    if filesystem.path_exists(target) {
+        match filesystem.set_permissions(target, 0o755) {
+            ok(_) => {
+            }
+            error(failure) => fail("chmod {relative}: {failure.kind}")
+        }
+    }
+}
+
+write_md5sums(package_root)
+
+let epoch = source_date_epoch(read_text(repo / "packaging/debian/changelog", "read changelog"))
+let _ = run_checked("find", [package_root.to_string(), "-exec", "touch", "-h", "-d", "@{epoch}", "\{\}", "+"], repo)
+
+make_directories(repo / "artifacts", "mkdir artifacts")
+let deb = repo / "artifacts" / "greetings_{version}-1_amd64.deb"
+if filesystem.path_exists(deb) {
+    match filesystem.remove_file(deb) {
+        ok(_) => {
+        }
+        error(failure) => fail("remove old package: {failure.kind}")
+    }
+}
+let deb_environment: map<string, string> = {"SOURCE_DATE_EPOCH": epoch}
+run_visible("dpkg-deb", ["--build", "--root-owner-group", package_root.to_string(), deb.to_string()], repo, deb_environment)
+io.write_standard_output_line("Built {deb.to_string()}")

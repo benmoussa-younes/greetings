@@ -6,7 +6,6 @@ import "./shellcheck.scs" as shellcheck
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let files: list<string> = [
-        "packaging/build-deb.sh",
         "packaging/debian/greetings.postinst",
         "packaging/debian/greetings.postrm",
         "packaging/debian/greetings.prerm",

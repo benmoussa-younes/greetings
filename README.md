@@ -24,7 +24,7 @@ On the build host (Debian with the .NET 10 SDK and the Scripts interpreter):
 ```sh
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 tools/scripts/binaries/core-dependency.scs
-./packaging/build-deb.sh
+./packaging/build-deb.scs
 scp artifacts/greetings_*.deb <user>@<test-host>:
 ```
 

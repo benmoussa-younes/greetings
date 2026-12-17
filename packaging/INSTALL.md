@@ -6,7 +6,7 @@ host. Nothing is installed on the build host.
 ## Build and copy
 
 ```sh
-./packaging/build-deb.sh
+./packaging/build-deb.scs
 scp artifacts/greetings_0.1.4-1_amd64.deb <user>@<test-host>:
 ```
 
@@ -150,7 +150,7 @@ without removing the package, disable `greetingsd.service`, point
 ## Package files and layout
 
 The package installs one product: the `greetings` greeter, the `greetingsd`
-root daemon, the PAM service, the polkit rule and the systemd unit. `build-deb.sh`
+root daemon, the PAM service, the polkit rule and the systemd unit. `build-deb.scs`
 is the only builder: the package is assembled by hand, not by `dpkg-buildpackage`,
 so `debian/rules` would be a second, drifting path and is not shipped.
 
@@ -158,7 +158,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 
 | File | What it does |
 | --- | --- |
-| `build-deb.sh` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
+| `build-deb.scs` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
 | `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service` |
 | `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
