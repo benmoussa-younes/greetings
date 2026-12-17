@@ -16,4 +16,6 @@ internal interface IVtOwnership : IDisposable
     bool Reclaim();
 
     int ConsoleMode();
+
+    void Clear();
 }

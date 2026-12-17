@@ -40,6 +40,8 @@ internal sealed class VtOwnership : IDisposable, IVtOwnership
 
     private const int SetNow = 0;
 
+    private static readonly byte[] ClearSequence = "\u001b[2J\u001b[0;0H\u001b[0m\u001b[?25l"u8.ToArray();
+
     private readonly int _descriptor;
 
     private VtSignalPump? _pump;
@@ -94,6 +96,7 @@ internal sealed class VtOwnership : IDisposable, IVtOwnership
                 return Refused("the terminal refused the graphics mode");
             }
 
+            ownership.Clear();
             return Result<VtOwnership>.Success(ownership);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -119,7 +122,13 @@ internal sealed class VtOwnership : IDisposable, IVtOwnership
             Console.Error.WriteLine("greetingsd: the terminal echo could not be disabled.");
         }
 
-        return SetGraphics();
+        if (!SetGraphics())
+        {
+            return false;
+        }
+
+        Clear();
+        return true;
     }
 
     public int ConsoleMode()
@@ -127,6 +136,8 @@ internal sealed class VtOwnership : IDisposable, IVtOwnership
         var mode = 0;
         return IoctlRead(_descriptor, GetKdModeRequest, ref mode) == 0 ? mode : -1;
     }
+
+    public void Clear() => _ = Write(_descriptor, ClearSequence, (nuint)ClearSequence.Length);
 
     internal static bool TrySetConsoleMode(string device, bool graphics)
     {
@@ -266,6 +277,9 @@ internal sealed class VtOwnership : IDisposable, IVtOwnership
 
     [DllImport("libc", EntryPoint = "close")]
     private static extern int Close(int descriptor);
+
+    [DllImport("libc", EntryPoint = "write", SetLastError = true)]
+    private static extern nint Write(int descriptor, byte[] buffer, nuint count);
 
     [DllImport("libc", EntryPoint = "ioctl")]
     private static extern int Ioctl(int descriptor, nuint request, int argument);

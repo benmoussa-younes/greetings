@@ -8,6 +8,16 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- The daemon keeps tty1 in graphics mode and clears the console buffer across
+  the Plymouth-to-greeter boot handoff, session teardown and greeter display, so
+  neither the boot handoff nor logind's VT restore flashes the text console;
+  adopted sessions are noticed on the monitor cadence instead of once a second.
+- The shutdown console fallback unit is skipped when Plymouth is installed, so
+  the shutdown and reboot splash keeps the screen instead of systemd's wall
+  broadcast console.
+
 ## [0.1.2] - 2026-12-17
 
 ### Fixed

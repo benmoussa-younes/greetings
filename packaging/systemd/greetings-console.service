@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [Unit]
-Description=Return the greetings terminal to the text console at shutdown
+Description=Return the greetings terminal to the text console without Plymouth
 DefaultDependencies=no
 After=greetingsd.service
 Before=shutdown.target
 ConditionPathExists=/dev/tty1
+ConditionPathExists=!/usr/sbin/plymouthd
 
 [Service]
 Type=oneshot

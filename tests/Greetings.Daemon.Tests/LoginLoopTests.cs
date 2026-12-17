@@ -104,6 +104,37 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
+    public void The_console_guard_reclaims_graphics_when_logind_restores_text_during_a_session()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        Assert.True(loop.OnSessionStarting("tester"));
+        ownership.SetText();
+
+        loop.GuardConsole();
+
+        Assert.Equal(1, ownership.ConsoleMode());
+        Assert.True(ownership.ClearCalls >= 1);
+    }
+
+    [Fact]
+    public void An_adopted_session_is_detected_on_the_next_check()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        loop.Adopt("tester");
+        loop.SessionLookup = _ => ("7", "tester");
+
+        loop.CheckAdopted();
+        Assert.Equal("tester", loop.SessionUser);
+
+        loop.SessionLookup = _ => null;
+        loop.CheckAdopted();
+
+        Assert.Null(loop.SessionUser);
+    }
+
+    [Fact]
     public void The_session_end_reclaims_again_even_when_the_console_is_already_graphics()
     {
         using var directory = new TemporaryDirectory();
@@ -320,6 +351,8 @@ public sealed class LoginLoopTests
 
         internal int Reclaims { get; private set; }
 
+        internal int ClearCalls { get; private set; }
+
         public int ActiveTerminal() => 0;
 
         public bool Activate(int number) => true;
@@ -346,6 +379,8 @@ public sealed class LoginLoopTests
         }
 
         public int ConsoleMode() => _graphics ? 1 : 0;
+
+        public void Clear() => ClearCalls += 1;
 
         public void Dispose()
         {
