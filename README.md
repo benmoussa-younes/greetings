@@ -63,7 +63,6 @@ default.
 
 ## Help
 
-- Issues: <https://github.com/benmoussa-younes/greetings/issues>
 - Security: report privately as described in [`SECURITY.md`](SECURITY.md)
 - Contributing: external contributions are not accepted. Fork the project to
   change it; see [`CONTRIBUTING.md`](CONTRIBUTING.md)

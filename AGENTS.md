@@ -127,6 +127,7 @@ that is not `CORE_COMMIT` and a dirty tree; the remediation is
 ## Commits and releases
 
 - One branch per task, `work/<slug>`; one concern per commit; English, imperative subject; the body says why.
+- Delegated under the skill gates: branch push, auto-merge after a fresh review bound to the head sha with all checks green, signed-tag release and pending-deployment approval per `OWNER.md`; any missing precondition stops for the owner.
 - A change lands on `main` only when the gate prints `VERDICT: PASS`; the owner
   reviews the change and orders the release.
 
