@@ -1,7 +1,7 @@
 {
   "title": "Workstation Edition",
   "backgroundPath": "/usr/share/backgrounds/workstation-wallpaper.png",
-  "logoPath": "/usr/share/bitcrafts/greetings/logo.png",
+  "logoPath": "/usr/share/benmoussa/greetings/logo.png",
   "accentColor": "#10B981",
   "textColor": "#E6F1EC"
 }

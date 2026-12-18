@@ -10,17 +10,17 @@ public sealed record BrandingConfig(
     BrandingColor Accent,
     BrandingColor Text,
     string Footer = "Workstation Edition - DEBIAN · SYSTEMD · WAYLAND · GNOME",
-    string BadgePath = "/usr/share/bitcrafts/greetings/workstation-logo.png")
+    string BadgePath = "/usr/share/benmoussa/greetings/workstation-logo.png")
 {
     public const string DefaultTitle = "Welcome";
 
     public const string DefaultFooter = "Workstation Edition - DEBIAN · SYSTEMD · WAYLAND · GNOME";
 
-    public const string DefaultBackgroundPath = "/usr/share/bitcrafts/greetings/background.png";
+    public const string DefaultBackgroundPath = "/usr/share/benmoussa/greetings/background.png";
 
-    public const string DefaultLogoPath = "/usr/share/bitcrafts/greetings/logo.png";
+    public const string DefaultLogoPath = "/usr/share/benmoussa/greetings/logo.png";
 
-    public const string DefaultBadgePath = "/usr/share/bitcrafts/greetings/workstation-logo.png";
+    public const string DefaultBadgePath = "/usr/share/benmoussa/greetings/workstation-logo.png";
 
     public static BrandingConfig Default { get; } = new(
         DefaultTitle,

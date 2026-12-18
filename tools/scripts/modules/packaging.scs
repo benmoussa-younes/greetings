@@ -223,9 +223,9 @@ function payload(base: path, deb: string) -> list<string> {
     for expected in [
         "./usr/bin/greetings -> ../lib/greetings/greetings",
         "./usr/lib/greetings/greetings",
-        "./usr/share/bitcrafts/greetings/background.png",
-        "./usr/share/bitcrafts/greetings/logo.png",
-        "./etc/bitcrafts/greetings/config.json",
+        "./usr/share/benmoussa/greetings/background.png",
+        "./usr/share/benmoussa/greetings/logo.png",
+        "./etc/benmoussa/greetings/config.json",
         "./etc/pam.d/greetings",
         "./usr/lib/greetings/greetingsd",
         "./usr/lib/systemd/system/greetingsd.service",
@@ -281,7 +281,7 @@ function payload(base: path, deb: string) -> list<string> {
 
     let conffiles = read_control(control_directory, "conffiles")
     for expected in [
-        "/etc/bitcrafts/greetings/config.json",
+        "/etc/benmoussa/greetings/config.json",
         "/etc/pam.d/greetings",
     ] {
         if not conffiles.contains(expected) {

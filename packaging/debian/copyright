@@ -11,11 +11,11 @@ Files: debian/*
 Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 License: GPL-3.0-or-later
 
-Files: README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md TRADEMARK.md packaging/INSTALL.md media/*
+Files: README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md packaging/INSTALL.md media/*
 Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 License: CC-BY-SA-4.0
 
-Files: src/Greetings.App/Assets/* usr/share/bitcrafts/greetings/*.png
+Files: src/Greetings.App/Assets/* usr/share/benmoussa/greetings/*.png
 Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 License: GPL-2.0-or-later
 

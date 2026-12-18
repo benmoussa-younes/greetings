@@ -18,8 +18,8 @@ and this project adheres to
   `packaging/build-deb.sh`.
 - User XDG paths use the `benmoussa` vendor.
 - The README follows the house sections, the configuration reference moved to
-  `packaging/INSTALL.md`, the repository no longer ships `AGENTS.md`, and
-  `TRADEMARK.md` states the author's copyright without a trademark claim.
+  `packaging/INSTALL.md`, and the repository no longer ships the legacy agent
+  instructions.
 
 ### Fixed
 

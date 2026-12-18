@@ -12,7 +12,7 @@ if [ "$1" = "configure" ]; then
 
     install -d -o greetings -g greetings -m 0750 /var/lib/greetings
     install -d -o greetings -g greetings -m 0750 /var/lib/greetings/last-session
-    install -d -o root -g root -m 0755 /etc/bitcrafts /etc/bitcrafts/greetings
+    install -d -o root -g root -m 0755 /etc/benmoussa /etc/benmoussa/greetings
 
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --system daemon-reload || true
