@@ -29,7 +29,7 @@ they are present. The package:
 - creates the unprivileged `greetings` user and `/var/lib/greetings`;
 - installs the binaries `greetings` and `greetingsd` under `/usr/lib/greetings`
   and the `/usr/bin/greetings` link;
-- installs the default assets and `/etc/bitcrafts/greetings/config.json`;
+- installs the default assets and `/etc/benmoussa/greetings/config.json`;
 - installs the PAM service `/etc/pam.d/greetings`, the polkit rule
   `/usr/share/polkit-1/rules.d/50-greetings.rules` and the unit
   `/usr/lib/systemd/system/greetingsd.service`;
@@ -38,7 +38,7 @@ they are present. The package:
 
 ## Configuration
 
-The optional branding file is `/etc/bitcrafts/greetings/config.json` (installed
+The optional branding file is `/etc/benmoussa/greetings/config.json` (installed
 as a conffile by the package); without it the embedded defaults are used, and a
 malformed file is ignored. Colours are `accentColor` and `textColor` in hex RGB,
 for example:
@@ -46,8 +46,8 @@ for example:
 ```json
 {
   "title": "Welcome",
-  "backgroundPath": "/usr/share/bitcrafts/greetings/background.png",
-  "logoPath": "/usr/share/bitcrafts/greetings/logo.png",
+  "backgroundPath": "/usr/share/benmoussa/greetings/background.png",
+  "logoPath": "/usr/share/benmoussa/greetings/logo.png",
   "accentColor": "#10B981",
   "textColor": "#E6F1EC"
 }
@@ -190,7 +190,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `debian/greetings.postrm` | on removal, restores the `display-manager.service` alias; on purge, removes `/var/lib/greetings` and the `greetings` user and group |
 | `debian/greetings.1` | the man page of the `greetings` binary |
 | `debian/changelog`, `debian/copyright`, `debian/greetings.lintian-overrides` | the Debian changelog, the copyright file and the lintian overrides |
-| `presets/workstation.json`, `presets/server.json` | ready-made branding presets shipped under `/usr/share/bitcrafts/greetings/presets/` |
+| `presets/workstation.json`, `presets/server.json` | ready-made branding presets shipped under `/usr/share/benmoussa/greetings/presets/` |
 | `DEPENDENCIES`, `greetings-dependencies.spdx` | the dependency list and the SBOM |
 
 ## Layout
@@ -200,8 +200,8 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `/usr/lib/greetings/greetings` | the Native AOT greeter binary |
 | `/usr/lib/greetings/greetingsd` | the Native AOT root daemon |
 | `/usr/bin/greetings` | a link to the greeter binary |
-| `/usr/share/bitcrafts/greetings/` | the default background, logo and presets |
-| `/etc/bitcrafts/greetings/config.json` | the optional branding file (conffile) |
+| `/usr/share/benmoussa/greetings/` | the default background, logo and presets |
+| `/etc/benmoussa/greetings/config.json` | the optional branding file (conffile) |
 | `/etc/pam.d/greetings` | the PAM service |
 | `/usr/lib/systemd/system/greetingsd.service` | the daemon unit owning tty1 |
 | `/usr/lib/systemd/system/greetings-console.service` | restores the text console at shutdown when Plymouth is absent |

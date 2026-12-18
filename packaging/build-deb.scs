@@ -267,12 +267,12 @@ function control_text(version: string, installed_size: integer) -> string {
 function config_text() -> string {
     return "\{\n" +
     "  \"title\": \"Welcome\",\n" +
-    "  \"backgroundPath\": \"/usr/share/bitcrafts/greetings/background.png\",\n" +
-    "  \"logoPath\": \"/usr/share/bitcrafts/greetings/logo.png\",\n" +
+    "  \"backgroundPath\": \"/usr/share/benmoussa/greetings/background.png\",\n" +
+    "  \"logoPath\": \"/usr/share/benmoussa/greetings/logo.png\",\n" +
     "  \"accentColor\": \"#10B981\",\n" +
     "  \"textColor\": \"#E6F1EC\",\n" +
     "  \"footer\": \"Workstation Edition - DEBIAN · SYSTEMD · WAYLAND · GNOME\",\n" +
-    "  \"badgePath\": \"/usr/share/bitcrafts/greetings/workstation-logo.png\"\n" +
+    "  \"badgePath\": \"/usr/share/benmoussa/greetings/workstation-logo.png\"\n" +
     "\}\n"
 }
 
@@ -314,11 +314,11 @@ for relative in [
     "DEBIAN",
     "usr/lib/greetings",
     "usr/bin",
-    "usr/share/bitcrafts/greetings",
+    "usr/share/benmoussa/greetings",
     "usr/share/doc/greetings",
     "usr/share/man/man1",
-    "etc/bitcrafts/greetings",
-    "usr/share/bitcrafts/greetings/presets",
+    "etc/benmoussa/greetings",
+    "usr/share/benmoussa/greetings/presets",
     "usr/share/polkit-1/rules.d",
     "usr/lib/systemd/system",
     "usr/share/lintian/overrides",
@@ -351,7 +351,7 @@ match filesystem.make_symbolic_link(target_path = "../lib/greetings/greetings".t
     error(failure) => fail("symlink usr/bin/greetings: {failure.kind}")
 }
 
-let share_destination = package_root / "usr/share/bitcrafts/greetings"
+let share_destination = package_root / "usr/share/benmoussa/greetings"
 for name in ["background.png", "logo.png", "workstation-logo.png"] {
     copy_file(source = repo / "src/Greetings.App/Assets" / name, destination = share_destination / name, label = "copy {name}")
 }
@@ -361,7 +361,7 @@ copy_file(source = repo / "packaging/polkit/50-greetings.rules", destination = p
 copy_file(source = repo / "packaging/presets/workstation.json", destination = share_destination / "presets/workstation.json", label = "copy workstation preset")
 copy_file(source = repo / "packaging/presets/server.json", destination = share_destination / "presets/server.json", label = "copy server preset")
 copy_file(source = repo / "packaging/pam.d/greetings", destination = package_root / "etc/pam.d/greetings", label = "copy pam service")
-write_text(config_text(), package_root / "etc/bitcrafts/greetings/config.json", "write config.json")
+write_text(config_text(), package_root / "etc/benmoussa/greetings/config.json", "write config.json")
 
 let documents = package_root / "usr/share/doc/greetings"
 for name in ["NOTICE", "THIRD-PARTY", "SECURITY.md"] {
@@ -401,7 +401,7 @@ for name in ["postinst", "postrm", "prerm"] {
         error(failure) => fail("chmod {name}: {failure.kind}")
     }
 }
-write_text("/etc/bitcrafts/greetings/config.json\n/etc/pam.d/greetings\n", package_root / "DEBIAN/conffiles", "write conffiles")
+write_text("/etc/benmoussa/greetings/config.json\n/etc/pam.d/greetings\n", package_root / "DEBIAN/conffiles", "write conffiles")
 copy_file(source = repo / "packaging/debian/greetings.lintian-overrides", destination = package_root / "usr/share/lintian/overrides/greetings", label = "copy lintian overrides")
 match process.pipeline_to_file_overwrite(
     [process.request("gzip", ["-9", "-n", "-c", (repo / "packaging/debian/changelog").to_string()])],

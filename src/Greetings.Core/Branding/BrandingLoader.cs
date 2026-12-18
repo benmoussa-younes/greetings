@@ -11,7 +11,7 @@ namespace Greetings.Core.Branding;
 
 public sealed class BrandingLoader
 {
-    public const string DefaultPath = "/etc/bitcrafts/greetings/config.json";
+    public const string DefaultPath = "/etc/benmoussa/greetings/config.json";
 
     private const int MaximumTitleLength = 80;
 

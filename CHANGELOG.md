@@ -19,7 +19,6 @@ and this project adheres to
 - User XDG paths use the `benmoussa` vendor.
 - The README follows the house sections, the configuration reference moved to
   `packaging/INSTALL.md`, the repository no longer ships `AGENTS.md`, and
-  `TRADEMARK.md` states the author's copyright without a trademark claim.
 
 ### Fixed
 

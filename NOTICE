@@ -21,7 +21,7 @@ https://github.com/benmoussa-younes/core, and the pinned release archive is
 attached to its GitHub release.
 
 The default branding assets (src/Greetings.App/Assets/logo.png and
-background.png, installed under /usr/share/bitcrafts/greetings/) are
+background.png, installed under /usr/share/benmoussa/greetings/) are
 Copyright (C) 2026 Younes BENMOUSSA and licensed under GPL-2.0-or-later. The
 combined product is distributed under GPL-3.0-or-later.
 

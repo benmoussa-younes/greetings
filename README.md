@@ -47,8 +47,7 @@ configuration, acceptance, hardening and rollback procedures are in
 - Licence: the program is GPL-3.0-or-later and the documentation is
   CC-BY-SA-4.0, see [`LICENSE`](LICENSE) and [`LICENSES/`](LICENSES/); the
   third-party components are in [`THIRD-PARTY`](THIRD-PARTY) and
-  [`NOTICE`](NOTICE), and the copyright and names are in
-  [`TRADEMARK.md`](TRADEMARK.md).
+  [`NOTICE`](NOTICE).
 
 ## Contributing
 
