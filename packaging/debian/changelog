@@ -4,7 +4,8 @@ greetings (0.1.4-1) unstable; urgency=medium
   * Record the lintian override for greetings-console.service so the package
     builds without warnings.
   * Build the package with packaging/build-deb.scs instead of build-deb.sh.
-  * Rewrite the README, move the configuration reference to INSTALL.md, drop
+  * Rewrite the README, move the configuration reference to INSTALL.md and
+    drop the legacy agent files.
 
  -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Fri, 18 Dec 2026 08:39:00 +0000
 
