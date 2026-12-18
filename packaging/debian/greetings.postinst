@@ -14,6 +14,32 @@ if [ "$1" = "configure" ]; then
     install -d -o greetings -g greetings -m 0750 /var/lib/greetings/last-session
     install -d -o root -g root -m 0755 /etc/benmoussa /etc/benmoussa/greetings
 
+    if [ ! -e /etc/benmoussa/greetings/config.json ]; then
+        for legacy_config in /etc/*/greetings/config.json; do
+            [ -f "$legacy_config" ] || continue
+            case "$legacy_config" in
+                /etc/benmoussa/greetings/config.json) continue ;;
+            esac
+            legacy_vendor="$(basename "$(dirname "$(dirname "$legacy_config")")")"
+            tmp_config="$(mktemp /etc/benmoussa/greetings/config.json.XXXXXX)"
+            if awk -v old="/usr/share/${legacy_vendor}/greetings" \
+                    -v new="/usr/share/benmoussa/greetings" '
+                {
+                    while ((i = index($0, old)) > 0) {
+                        $0 = substr($0, 1, i - 1) new substr($0, i + length(old))
+                    }
+                    print
+                }' "$legacy_config" > "$tmp_config"; then
+                chown root:root "$tmp_config" || true
+                chmod 0644 "$tmp_config"
+                mv "$tmp_config" /etc/benmoussa/greetings/config.json
+            else
+                rm -f "$tmp_config"
+            fi
+            break
+        done
+    fi
+
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --system daemon-reload || true
         if systemctl cat gdm.service >/dev/null 2>&1; then
