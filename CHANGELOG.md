@@ -8,6 +8,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- User paths and packaged presets use the `benmoussa` vendor:
+  `/etc/benmoussa/greetings/` and `/usr/share/benmoussa/greetings/`.
+- The legacy mark document is retired; the owner copyright remains.
+
+### Fixed
+
+- Upgrading from 0.1.4 copies an existing greeting branding configuration to
+  the new `/etc/benmoussa/greetings/config.json` and rewrites the shared asset
+  paths to `/usr/share/benmoussa/greetings/`.
+
 ## [0.1.4] - 2026-12-18
 
 ### Changed
