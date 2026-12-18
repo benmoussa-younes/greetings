@@ -8,6 +8,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-18
+
+### Changed
+
+- Core is pinned to v0.5.0, which brings the shared Verdant Signal theme and
+  dismissible notifications.
+- The Debian package is built by `packaging/build-deb.scs` instead of
+  `packaging/build-deb.sh`.
+- User XDG paths use the `benmoussa` vendor.
+- The README follows the house sections, the configuration reference moved to
+  `packaging/INSTALL.md`, the repository no longer ships `AGENTS.md`, and
+  `TRADEMARK.md` states the author's copyright without a trademark claim.
+
+### Fixed
+
+- The lintian override records why `greetings-console.service` is wanted by
+  `shutdown.target`, so the package builds without warnings.
+
 ## [0.1.3] - 2026-12-17
 
 ### Fixed
@@ -184,7 +202,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4
 [0.1.3]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.3
 [0.1.2]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.2
 [0.1.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.1

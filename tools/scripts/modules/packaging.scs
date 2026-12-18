@@ -54,7 +54,7 @@ function sources(base: path) -> list<string> {
         }
     }
     let markdown = repo.read_text(base, "CHANGELOG.md")
-    let build_script = repo.read_text(base, "packaging/build-deb.sh")
+    let build_script = repo.read_text(base, "packaging/build-deb.scs")
     let props = repo.read_text(base, "Directory.Build.props")
     let unit = repo.read_text(base, "packaging/systemd/greetingsd.service")
     let pam_service = repo.read_text(base, "packaging/pam.d/greetings")
@@ -81,10 +81,15 @@ function sources(base: path) -> list<string> {
         }
     }
 
-    let built_depends = field(build_script, "Depends:")
+    let mutable built_depends = ""
+    for line in build_script.split("\n") {
+        if line.contains("Depends:") {
+            built_depends = line.split("Depends:")[1].trim_whitespace()
+        }
+    }
     for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0"] {
         if not built_depends.contains(dependency) {
-            problems.append("packaging/build-deb.sh: Depends does not name {dependency}")
+            problems.append("packaging/build-deb.scs: Depends does not name {dependency}")
         }
     }
 
@@ -125,7 +130,7 @@ function sources(base: path) -> list<string> {
         }
     }
     if not build_script.contains("usr/lib/greetings") {
-        problems.append("packaging/build-deb.sh: no usr/lib/greetings install prefix")
+        problems.append("packaging/build-deb.scs: no usr/lib/greetings install prefix")
     }
     for expected in [
         "ExecStart=/usr/lib/greetings/greetingsd",
@@ -257,7 +262,7 @@ function payload(base: path, deb: string) -> list<string> {
         error(_) => {
         }
     }
-    match process.run(process.request("mk", ["-p", control_directory]).with_working_directory(base)) {
+    match process.run(process.request("mkdir", ["-p", control_directory]).with_working_directory(base)) {
         ok(_) => {
         }
         error(_) => {
@@ -299,7 +304,7 @@ public function findings(base: path) -> list<string> {
     let mutable problems = sources(base)
     let package = "artifacts/greetings_{version(base)}_amd64.deb"
     if not repo.exists(base, package) {
-        problems.append("{package} is missing; run packaging/build-deb.sh")
+        problems.append("{package} is missing; run packaging/build-deb.scs")
         return problems
     }
     for problem in payload(base, package) {

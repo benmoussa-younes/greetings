@@ -9,13 +9,20 @@ namespace Greetings.App.Tests;
 public sealed class BrandingAssetsTests
 {
     [Fact]
-    public async Task The_default_assets_are_embedded_and_load_without_a_display()
+    public async Task The_embedded_assets_load_when_the_default_paths_are_absent()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
-            using var background = BrandingAssets.LoadBackground(BrandingConfig.Default);
-            using var logo = BrandingAssets.LoadLogo(BrandingConfig.Default);
-            using var badge = BrandingAssets.LoadBadge(BrandingConfig.Default);
+            var config = BrandingConfig.Default with
+            {
+                BackgroundPath = "/srv/absent/background.png",
+                LogoPath = "/srv/absent/logo.png",
+                BadgePath = "/srv/absent/workstation-logo.png",
+            };
+
+            using var background = BrandingAssets.LoadBackground(config);
+            using var logo = BrandingAssets.LoadLogo(config);
+            using var badge = BrandingAssets.LoadBadge(config);
 
             Assert.NotNull(background.Image);
             Assert.NotNull(logo.Image);

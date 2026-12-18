@@ -6,8 +6,8 @@ host. Nothing is installed on the build host.
 ## Build and copy
 
 ```sh
-./packaging/build-deb.sh
-scp artifacts/greetings_0.1.3-1_amd64.deb <user>@<test-host>:
+./packaging/build-deb.scs
+scp artifacts/greetings_0.1.4-1_amd64.deb <user>@<test-host>:
 ```
 
 `tools/scripts/binaries/deploy.scs --host <test-host>` does both and prints the
@@ -18,7 +18,7 @@ commands to run; it never installs anything itself.
 On the test host, as root, never during a live session:
 
 ```sh
-sudo apt-get install --reinstall ./greetings_0.1.3-1_amd64.deb
+sudo apt-get install --reinstall ./greetings_0.1.4-1_amd64.deb
 sudo systemctl restart greetingsd
 ```
 
@@ -35,6 +35,27 @@ they are present. The package:
   `/usr/lib/systemd/system/greetingsd.service`;
 - disables `gdm.service`, enables `greetingsd.service` and points
   `display-manager.service` at it.
+
+## Configuration
+
+The optional branding file is `/etc/bitcrafts/greetings/config.json` (installed
+as a conffile by the package); without it the embedded defaults are used, and a
+malformed file is ignored. Colours are `accentColor` and `textColor` in hex RGB,
+for example:
+
+```json
+{
+  "title": "Welcome",
+  "backgroundPath": "/usr/share/bitcrafts/greetings/background.png",
+  "logoPath": "/usr/share/bitcrafts/greetings/logo.png",
+  "accentColor": "#10B981",
+  "textColor": "#E6F1EC"
+}
+```
+
+`title`, `footer` and `badgePath` are also available. A missing background or
+logo falls back to the embedded asset; an unreadable colour falls back to the
+default.
 
 The daemon claims tty1 (`VT_PROCESS` + `KD_GRAPHICS`, echo off) and listens on
 `/run/greetings/greetings.sock` (root:greetings, device grant) and on
@@ -150,7 +171,7 @@ without removing the package, disable `greetingsd.service`, point
 ## Package files and layout
 
 The package installs one product: the `greetings` greeter, the `greetingsd`
-root daemon, the PAM service, the polkit rule and the systemd unit. `build-deb.sh`
+root daemon, the PAM service, the polkit rule and the systemd unit. `build-deb.scs`
 is the only builder: the package is assembled by hand, not by `dpkg-buildpackage`,
 so `debian/rules` would be a second, drifting path and is not shipped.
 
@@ -158,7 +179,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 
 | File | What it does |
 | --- | --- |
-| `build-deb.sh` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
+| `build-deb.scs` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
 | `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service` |
 | `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
