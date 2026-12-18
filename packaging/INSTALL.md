@@ -36,6 +36,27 @@ they are present. The package:
 - disables `gdm.service`, enables `greetingsd.service` and points
   `display-manager.service` at it.
 
+## Configuration
+
+The optional branding file is `/etc/bitcrafts/greetings/config.json` (installed
+as a conffile by the package); without it the embedded defaults are used, and a
+malformed file is ignored. Colours are `accentColor` and `textColor` in hex RGB,
+for example:
+
+```json
+{
+  "title": "Welcome",
+  "backgroundPath": "/usr/share/bitcrafts/greetings/background.png",
+  "logoPath": "/usr/share/bitcrafts/greetings/logo.png",
+  "accentColor": "#10B981",
+  "textColor": "#E6F1EC"
+}
+```
+
+`title`, `footer` and `badgePath` are also available. A missing background or
+logo falls back to the embedded asset; an unreadable colour falls back to the
+default.
+
 The daemon claims tty1 (`VT_PROCESS` + `KD_GRAPHICS`, echo off) and listens on
 `/run/greetings/greetings.sock` (root:greetings, device grant) and on
 `/run/greetings/greetd.sock` (the IPC socket). Nothing changes until the daemon
