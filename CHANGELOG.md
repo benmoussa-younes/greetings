@@ -14,6 +14,12 @@ and this project adheres to
 
 - Core is pinned to v0.5.0, which brings the shared Verdant Signal theme and
   dismissible notifications.
+- The Debian package is built by `packaging/build-deb.scs` instead of
+  `packaging/build-deb.sh`.
+- User XDG paths use the `benmoussa` vendor.
+- The README follows the house sections, the configuration reference moved to
+  `packaging/INSTALL.md`, the repository no longer ships `AGENTS.md`, and
+  `TRADEMARK.md` states the author's copyright without a trademark claim.
 
 ### Fixed
 
