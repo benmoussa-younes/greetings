@@ -171,7 +171,29 @@ function write_md5sums(package_root: path) -> unit {
     let ordered = relative_paths.sorted()
     let mutable content = ""
     if ordered.length() > 0 {
-        content = run_checked("md5sum", ordered, package_root)
+        let mutable arguments: list<string> = ["dgst", "-md5", "-r"]
+        for relative in ordered {
+            arguments.append(relative)
+        }
+        let raw = run_checked("openssl", arguments, package_root)
+        let mutable lines: list<string> = []
+        for line in raw.split("\n") {
+            let trimmed = line.trim_whitespace()
+            if trimmed == "" {
+                continue
+            }
+            let fields = trimmed.split(" ")
+            if fields.length() < 2 {
+                fail("openssl: unexpected digest line `{trimmed}`")
+            }
+            let hash = fields[0]
+            let mutable name = fields[1]
+            if name.starts_with("*") {
+                name = name.strip_prefix("*")
+            }
+            lines.append("{hash}  {name}")
+        }
+        content = lines.join("\n") + "\n"
     }
     write_text(content, package_root / "DEBIAN/md5sums", "write md5sums")
 }
