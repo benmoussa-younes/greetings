@@ -1,3 +1,15 @@
+greetings (0.1.5-1) unstable; urgency=medium
+
+  * Fix the system paths: install /etc/benmoussa/greetings/config.json as a
+    conffile, install the default assets and presets under
+    /usr/share/benmoussa/greetings/, point the default configuration at those
+    paths including badgePath, and read /etc/benmoussa/greetings/config.json
+    in the binaries.
+  * Migrate an existing 0.1.4 branding configuration to
+    /etc/benmoussa/greetings/config.json on upgrade.
+
+ -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Sun, 20 Dec 2026 22:10:23 +0000
+
 greetings (0.1.4-1) unstable; urgency=medium
 
   * Update Core to v0.5.0 with the shared Verdant Signal theme.

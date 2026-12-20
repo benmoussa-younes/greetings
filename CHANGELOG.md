@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-20
+
 ### Changed
 
 - User paths and packaged presets use the `benmoussa` vendor:
@@ -16,6 +18,12 @@ and this project adheres to
 
 ### Fixed
 
+- The Debian package installs `/etc/benmoussa/greetings/config.json` as a
+  conffile and the assets and presets under
+  `/usr/share/benmoussa/greetings/`; the binaries read
+  `/etc/benmoussa/greetings/config.json` and the default configuration points
+  `backgroundPath`, `logoPath` and `badgePath` under
+  `/usr/share/benmoussa/greetings/`.
 - Upgrading from 0.1.4 copies an existing greeting branding configuration to
   the new `/etc/benmoussa/greetings/config.json` and rewrites the shared asset
   paths to `/usr/share/benmoussa/greetings/`.
@@ -214,7 +222,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
 [0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4
 [0.1.3]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.3
 [0.1.2]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.2
