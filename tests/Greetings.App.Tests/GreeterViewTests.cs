@@ -33,7 +33,7 @@ public sealed class GreeterViewTests
                 Assert.Equal("09:05", view.FindControl<TextBlock>("ClockText")!.Text);
                 Assert.Equal("Saturday 12 December 2026", view.FindControl<TextBlock>("DateText")!.Text);
                 Assert.Equal(2, view.FindControl<ListBox>("UserList")!.ItemCount);
-                Assert.Equal(2, view.FindControl<ComboBox>("SessionList")!.ItemCount);
+                Assert.Equal(2, view.FindControl<ListBox>("SessionList")!.ItemCount);
                 Assert.Equal("Load 0.50 · Up 2 h 05 min", view.FindControl<TextBlock>("StatusText")!.Text);
                 Assert.Equal("Battery 82 %", view.FindControl<TextBlock>("BatteryText")!.Text);
                 Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
@@ -217,7 +217,7 @@ public sealed class GreeterViewTests
                 view.SessionSelected += name => selected = name;
                 view.Render(Snapshot());
 
-                view.FindControl<ComboBox>("SessionList")!.SelectedIndex = 1;
+                view.FindControl<ListBox>("SessionList")!.SelectedIndex = 1;
 
                 Assert.Equal("XFCE", selected);
             }
@@ -238,7 +238,7 @@ public sealed class GreeterViewTests
             {
                 view.Render(Snapshot());
                 Settle(window);
-                Assert.True(view.FindControl<ComboBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
 
                 view.Render(Snapshot() with
                 {
@@ -247,7 +247,7 @@ public sealed class GreeterViewTests
                 });
                 Settle(window);
 
-                Assert.False(view.FindControl<ComboBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
             }
             finally
             {
@@ -344,6 +344,7 @@ public sealed class GreeterViewTests
                 Assert.True(view.FindControl<Border>("Confirmation")!.IsVisible);
                 Assert.Equal("Shut down the machine?", view.FindControl<TextBlock>("ConfirmationText")!.Text);
                 Assert.Equal("Shut down now", view.FindControl<Button>("ConfirmButton")!.Content);
+                Assert.True(view.FindControl<Button>("CancelButton")!.IsFocused);
                 Assert.Equal(before, card.TranslatePoint(new Point(0, 0), view));
 
                 view.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -369,6 +370,10 @@ public sealed class GreeterViewTests
                 view.Render(Snapshot() with { Busy = true });
 
                 Assert.False(view.FindControl<Button>("SignInButton")!.IsEnabled);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsEnabled);
+                Assert.False(view.FindControl<Button>("PowerOffButton")!.IsEnabled);
+                Assert.False(view.FindControl<ListBox>("UserList")!.IsEnabled);
+                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEnabled);
             }
             finally
             {

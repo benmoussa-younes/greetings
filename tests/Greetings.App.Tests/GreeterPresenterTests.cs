@@ -443,6 +443,26 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task A_power_action_keeps_the_greeter_busy_until_logind_answers()
+    {
+        var harness = NewHarness();
+        harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
+
+        Assert.True(harness.View.Busy);
+        Assert.True(harness.View.Last.Busy);
+        harness.Power.Hold.SetResult();
+        await WaitUntilAsync(() => !harness.View.Busy);
+
+        Assert.False(harness.View.Last.Busy);
+    }
+
+    [Fact]
     public async Task A_cancelled_restart_never_reaches_logind()
     {
         var harness = NewHarness();

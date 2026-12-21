@@ -67,8 +67,10 @@ session — restart `greetingsd` from a text console or after logging out.
 
 1. The test host boots to Greetings on tty1: the clock, the accounts by
    display name.
-2. A correct password starts the GNOME session on the same tty1, with no
-   console flash: the greeter's last frame stays until mutter draws.
+2. A correct password starts the selected desktop session on the same tty1,
+   with no console flash: the greeter's last frame stays until mutter draws.
+   With two sessions installed, the Session selector appears and Left/Right
+   switches it.
 3. A wrong password shows the banner, clears the field and keeps the greeter.
 4. `systemctl status greetingsd` is `active (running)`; `journalctl -u
    greetingsd` shows no restart loop and answers the watchdog (`WatchdogSec=10`).
@@ -94,7 +96,7 @@ are `DevicePolicy=closed` with `DeviceAllow` for `char-drm`, `char-input`,
 session leaves the unit cgroup through `pam_systemd` into `session-N.scope`.
 It deliberately does not set `NoNewPrivileges`, `ProtectHome`,
 `ProtectSystem=strict`, `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`,
-`RestrictAddressFamilies` or syscall filters: the daemon starts the GNOME
+`RestrictAddressFamilies` or syscall filters: the daemon starts the desktop
 session in the same process tree and they would be inherited by the user
 session. The VT release/acquire signals are consumed by a dedicated
 `sigtimedwait` pump thread; every spawned child gets an empty signal mask.

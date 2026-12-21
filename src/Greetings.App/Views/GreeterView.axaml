@@ -88,6 +88,22 @@
       <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
     </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRule}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRule}" />
+    </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
+    </Style>
     <Style Selector="Button#RevealButton">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -224,24 +240,28 @@
                        FontSize="13"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource GreeterMuted}" />
-            <ComboBox x:Name="SessionList"
-                      ItemsSource="{Binding Sessions}"
-                      Height="44"
-                      HorizontalAlignment="Stretch"
-                      CornerRadius="12"
-                      Background="{DynamicResource GreeterField}"
-                      BorderBrush="{DynamicResource GreeterRuleStrong}"
-                      Foreground="{DynamicResource GreeterText}"
-                      IsEnabled="{Binding !Busy}">
-              <ComboBox.ItemTemplate>
+            <ListBox x:Name="SessionList"
+                     ItemsSource="{Binding Sessions}"
+                     SelectionMode="Single"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0"
+                     IsEnabled="{Binding !Busy}">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="8" />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="views:GreeterSessionItem">
                   <TextBlock Text="{Binding Label}"
-                             FontSize="15"
+                             FontSize="14"
+                             FontWeight="Medium"
                              Foreground="{DynamicResource GreeterText}"
                              VerticalAlignment="Center" />
                 </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
           <StackPanel Spacing="8">
             <TextBlock x:Name="PasswordLabel"

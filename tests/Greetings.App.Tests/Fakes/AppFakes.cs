@@ -112,16 +112,28 @@ internal sealed class FakePowerService : IPowerService
 
     internal Result<bool> Outcome { get; set; } = Result<bool>.Success(true);
 
-    public ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
+    internal TaskCompletionSource? Hold { get; set; }
+
+    public async ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
     {
         Reboots += 1;
-        return ValueTask.FromResult(Outcome);
+        if (Hold is { } hold)
+        {
+            await hold.Task.ConfigureAwait(false);
+        }
+
+        return Outcome;
     }
 
-    public ValueTask<Result<bool>> PowerOffAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<Result<bool>> PowerOffAsync(CancellationToken cancellationToken = default)
     {
         PowerOffs += 1;
-        return ValueTask.FromResult(Outcome);
+        if (Hold is { } hold)
+        {
+            await hold.Task.ConfigureAwait(false);
+        }
+
+        return Outcome;
     }
 }
 
