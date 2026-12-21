@@ -8,7 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.1.6] - 2026-12-21
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- The greeter shows a Session selector when more than one desktop session is
+  installed: Left/Right cycles the selection, the choice is remembered per
+  account and the session list reloads when a session ends. Single-session
+  hosts keep the screen unchanged.
 
 ### Fixed
 
@@ -16,6 +23,8 @@ and this project adheres to
   deleted or changed during the session is refreshed before the next sign-in.
 - Clicking an account in the greeter list with the pointer selects it instead
   of only the arrow keys changing the selection.
+- Restart and Shut down confirmations name the action, default to Cancel and
+  treat Enter as cancel instead of confirming.
 
 ## [0.1.5] - 2026-12-20
 
@@ -231,8 +240,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.6...HEAD
-[0.1.6]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.6
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.0
 [0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
 [0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4
 [0.1.3]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.3
