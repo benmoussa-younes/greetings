@@ -68,6 +68,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.PasswordSubmitted += OnPasswordSubmitted;
         View.PasswordChanged += OnPasswordChanged;
         View.UserSelected += OnUserSelected;
+        View.SessionSelected += OnSessionSelected;
         View.CommandInvoked += OnCommandInvoked;
     }
 
@@ -100,6 +101,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.PasswordSubmitted -= OnPasswordSubmitted;
         View.PasswordChanged -= OnPasswordChanged;
         View.UserSelected -= OnUserSelected;
+        View.SessionSelected -= OnSessionSelected;
         View.CommandInvoked -= OnCommandInvoked;
         View.ClearPassword();
         await StopAsync().ConfigureAwait(true);
@@ -122,6 +124,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.ClearPassword();
         Render();
         View.FocusPassword();
+        await RefreshUsersAsync().ConfigureAwait(true);
+        await RefreshSessionsAsync().ConfigureAwait(true);
         await RefreshStatusAsync().ConfigureAwait(true);
         Render();
     }
@@ -206,6 +210,55 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.FocusPassword();
         await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
         Render();
+    }
+
+    private async Task RefreshUsersAsync(CancellationToken cancellationToken = default)
+    {
+        var users = await Task.Run(_options.Users.Read, cancellationToken).ConfigureAwait(true);
+        if (users.TryGetError(out _))
+        {
+            return;
+        }
+
+        var accounts = users.Value;
+        var selectedUser = accounts.Any(user => user.Name == _snapshot.SelectedUser)
+            ? _snapshot.SelectedUser
+            : accounts.Count == 0 ? null : accounts[0].Name;
+        var remembered = selectedUser is null
+            ? null
+            : await Task.Run(() => LastSessionOf(selectedUser), cancellationToken).ConfigureAwait(true);
+
+        _snapshot = _snapshot with
+        {
+            Users = accounts.Select(user => new GreeterUserItem(user.Name, user.DisplayName)).ToArray(),
+            SelectedUser = selectedUser,
+            SelectedSession = selectedUser == _snapshot.SelectedUser
+                ? _snapshot.SelectedSession
+                : ResolveSession(remembered),
+        };
+    }
+
+    private async Task RefreshSessionsAsync(CancellationToken cancellationToken = default)
+    {
+        var sessions = await Task.Run(_options.Sessions.Read, cancellationToken).ConfigureAwait(true);
+        if (sessions.TryGetError(out _))
+        {
+            return;
+        }
+
+        _sessions = sessions.Value;
+        var remembered = _snapshot.SelectedUser is { } userName
+            ? await Task.Run(() => LastSessionOf(userName), cancellationToken).ConfigureAwait(true)
+            : null;
+        var preferred = _sessions.Any(session => session.Name == _snapshot.SelectedSession)
+            ? _snapshot.SelectedSession
+            : remembered;
+
+        _snapshot = _snapshot with
+        {
+            Sessions = _sessions.Select(session => new GreeterSessionItem(session.Name, session.Kind.ToString())).ToArray(),
+            SelectedSession = ResolveSession(preferred),
+        };
     }
 
     private TimeSpan UntilNextMinute()
@@ -363,8 +416,9 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         if (command == GreeterCommandIds.Cancel)
         {
             _pendingPower = GreeterPowerAction.None;
-            _snapshot = _snapshot with { Confirmation = null };
+            _snapshot = _snapshot with { Confirmation = null, ConfirmLabel = "Confirm" };
             Render();
+            View.FocusPassword();
         }
     }
 
@@ -377,11 +431,11 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
         _pendingPower = action;
         View.ClearPassword();
+        var restart = action == GreeterPowerAction.Reboot;
         _snapshot = _snapshot with
         {
-            Confirmation = action == GreeterPowerAction.Reboot
-                ? "Restart the machine?"
-                : "Shut down the machine?",
+            Confirmation = restart ? "Restart the machine?" : "Shut down the machine?",
+            ConfirmLabel = restart ? "Restart now" : "Shut down now",
         };
         Render();
     }
@@ -390,7 +444,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     {
         var action = _pendingPower;
         _pendingPower = GreeterPowerAction.None;
-        _snapshot = _snapshot with { Confirmation = null };
+        _snapshot = _snapshot with { Confirmation = null, ConfirmLabel = "Confirm" };
         Render();
 
         if (action == GreeterPowerAction.None)
@@ -398,13 +452,22 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             return;
         }
 
+        _busy = true;
+        View.SetBusy(true);
+        _snapshot = _snapshot with { Busy = true };
+        Render();
         var outcome = action == GreeterPowerAction.Reboot
             ? await _options.Power.RebootAsync(_lifetime.Token).ConfigureAwait(true)
             : await _options.Power.PowerOffAsync(_lifetime.Token).ConfigureAwait(true);
 
+        ClearBusy();
         if (outcome.TryGetError(out var error))
         {
             Fail(error);
+        }
+        else
+        {
+            Render();
         }
     }
 
@@ -416,6 +479,29 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         }
 
         Dispatch(() => SelectUserAsync(userName));
+    }
+
+    private void OnSessionSelected(string sessionName)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        {
+            return;
+        }
+
+        Dispatch(() => SelectSessionAsync(sessionName));
+    }
+
+    private Task SelectSessionAsync(string sessionName)
+    {
+        if (!_sessions.Any(session => session.Name == sessionName))
+        {
+            return Task.CompletedTask;
+        }
+
+        _snapshot = _snapshot with { SelectedSession = sessionName, Banner = null };
+        Render();
+        View.FocusPassword();
+        return Task.CompletedTask;
     }
 
     private async Task SelectUserAsync(string userName)

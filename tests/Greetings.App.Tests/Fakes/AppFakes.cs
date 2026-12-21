@@ -12,12 +12,32 @@ namespace Greetings.App.Tests.Fakes;
 
 internal sealed class FakeUserDirectory(IReadOnlyList<GreeterUser> users) : IUserDirectory
 {
-    public Result<IReadOnlyList<GreeterUser>> Read() => Result<IReadOnlyList<GreeterUser>>.Success(users);
+    private IReadOnlyList<GreeterUser> _users = users;
+
+    internal int Reads { get; private set; }
+
+    public Result<IReadOnlyList<GreeterUser>> Read()
+    {
+        Reads += 1;
+        return Result<IReadOnlyList<GreeterUser>>.Success(_users);
+    }
+
+    internal void SetUsers(params GreeterUser[] users) => _users = users;
 }
 
 internal sealed class FakeSessionDirectory(IReadOnlyList<GreeterSession> sessions) : ISessionDirectory
 {
-    public Result<IReadOnlyList<GreeterSession>> Read() => Result<IReadOnlyList<GreeterSession>>.Success(sessions);
+    private IReadOnlyList<GreeterSession> _sessions = sessions;
+
+    internal int Reads { get; private set; }
+
+    public Result<IReadOnlyList<GreeterSession>> Read()
+    {
+        Reads += 1;
+        return Result<IReadOnlyList<GreeterSession>>.Success(_sessions);
+    }
+
+    internal void SetSessions(params GreeterSession[] sessions) => _sessions = sessions;
 }
 
 internal sealed class FakeLastSessions : ILastSessionStore
@@ -92,16 +112,28 @@ internal sealed class FakePowerService : IPowerService
 
     internal Result<bool> Outcome { get; set; } = Result<bool>.Success(true);
 
-    public ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
+    internal TaskCompletionSource? Hold { get; set; }
+
+    public async ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
     {
         Reboots += 1;
-        return ValueTask.FromResult(Outcome);
+        if (Hold is { } hold)
+        {
+            await hold.Task.ConfigureAwait(false);
+        }
+
+        return Outcome;
     }
 
-    public ValueTask<Result<bool>> PowerOffAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<Result<bool>> PowerOffAsync(CancellationToken cancellationToken = default)
     {
         PowerOffs += 1;
-        return ValueTask.FromResult(Outcome);
+        if (Hold is { } hold)
+        {
+            await hold.Task.ConfigureAwait(false);
+        }
+
+        return Outcome;
     }
 }
 

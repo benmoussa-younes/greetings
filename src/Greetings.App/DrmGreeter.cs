@@ -110,8 +110,16 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         Center();
         var hit = View.InputHitTest(_cursor) as Control;
         var button = hit as Button ?? hit?.FindAncestorOfType<Button>();
+        var item = hit as ListBoxItem ?? hit?.FindAncestorOfType<ListBoxItem>();
         Console.Error.WriteLine($"greetings: click at {_cursor.X:0},{_cursor.Y:0} bounds={Root.Bounds.Width:0}x{Root.Bounds.Height:0} hit={hit?.GetType().Name ?? "none"} button={button?.Name ?? "none"}");
-        button?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (button is not null)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        else if (item?.FindAncestorOfType<ListBox>() is { IsEnabled: true } list && item.DataContext is { } data)
+        {
+            list.SelectedItem = data;
+        }
     }
 
     private const double PointerGain = 1.6;

@@ -1,4 +1,4 @@
-.TH GREETINGS 1 "December 2026" "Greetings 0.1.5" "User commands"
+.TH GREETINGS 1 "December 2026" "Greetings 0.2.0" "User commands"
 .SH NAME
 greetings \- the graphical greeter of the Greetings login manager
 .SH SYNOPSIS
@@ -10,11 +10,13 @@ greetings \- the graphical greeter of the Greetings login manager
 is the full-screen greeter. The root daemon
 .B greetingsd
 starts it in place of a display manager, owns tty1, authenticates the operator
-through PAM in a per-attempt worker process, and starts the GNOME session on
-the same tty1 when authentication succeeds.
+through PAM in a per-attempt worker process, and starts the selected desktop
+session on the same tty1 when authentication succeeds.
 .PP
 The window shows the clock, the uptime, the load average, the memory and the
-battery of the host, and the accounts that may log in, by display name. A
+battery of the host, and the accounts that may log in, by display name. When
+more than one desktop session is installed, a Session selector appears; Left
+and Right choose another session, which is remembered per account. A
 successful authentication starts the session and the daemon pauses the
 greeter until the session ends; a failure shows the error, clears the password
 field and keeps the greeter running.

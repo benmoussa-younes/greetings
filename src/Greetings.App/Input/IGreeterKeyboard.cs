@@ -7,6 +7,8 @@ public enum GreeterKey
 {
     Up,
     Down,
+    Left,
+    Right,
     Escape,
 }
 

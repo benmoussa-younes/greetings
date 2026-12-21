@@ -2,7 +2,8 @@
 
 A graphical login manager for Debian: a full-screen Avalonia greeter drawn
 directly on DRM/KMS, and the root daemon `greetingsd` that owns tty1,
-authenticates through PAM and starts the GNOME session on the same tty1.
+authenticates through PAM and starts the selected desktop session on the same
+tty1.
 
 ![Greetings login screen](media/greeter-login.png)
 
@@ -14,8 +15,9 @@ authenticates through PAM and starts the GNOME session on the same tty1.
   protocol to `greetingsd`.
 - `greetingsd` owns the virtual terminal, PAM in a per-attempt worker and the
   session.
-- Authentication hands the GNOME session over on the same tty1 without a
-  console flash.
+- Authentication hands the selected desktop session over on the same tty1
+  without a console flash; a Session selector appears when more than one
+  desktop session is installed.
 - The binaries require an x86-64-v3 processor (Haswell, 2013 or later).
 
 ## Get started

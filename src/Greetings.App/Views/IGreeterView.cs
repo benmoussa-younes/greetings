@@ -15,6 +15,8 @@ public interface IGreeterView : IView
 
     event Action<string>? UserSelected;
 
+    event Action<string>? SessionSelected;
+
     event Action<string>? CommandInvoked;
 
     void Render(GreeterSnapshot snapshot);

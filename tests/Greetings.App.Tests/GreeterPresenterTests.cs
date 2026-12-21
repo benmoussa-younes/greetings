@@ -51,6 +51,43 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task A_chosen_session_starts_with_the_accounts_password()
+    {
+        var harness = NewHarness(SecretPrompt, Accepted, Accepted);
+        var started = false;
+        harness.Presenter.SessionStarted += () => started = true;
+        await harness.Presenter.InitializeAsync();
+        harness.View.ChooseSession("GNOME");
+        await WaitUntilAsync(() => harness.View.Last.SelectedSession == "GNOME");
+        harness.View.Password = "secret-value";
+
+        harness.View.Submit();
+        await WaitUntilAsync(() => started);
+
+        Assert.Contains(
+            """{"type":"start_session","cmd":["gnome-session"],"env":["XDG_CURRENT_DESKTOP=GNOME","XDG_SESSION_TYPE=wayland"]}""",
+            harness.Channel.Written);
+        Assert.Equal("GNOME", harness.LastSessions.Read("alice").Value);
+    }
+
+    [Fact]
+    public async Task A_removed_session_falls_back_when_the_session_closes()
+    {
+        var harness = NewHarness();
+        harness.LastSessions.Write("alice", "GNOME");
+        await harness.Presenter.InitializeAsync();
+        Assert.Equal("GNOME", harness.View.Last.SelectedSession);
+        harness.Sessions.SetSessions(
+            new GreeterSession("Sway", ["sway"], GreeterSessionKind.Wayland, "sway.desktop", "Sway"));
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(["Sway"], harness.View.Last.Sessions.Select(session => session.Name));
+        Assert.Equal("Sway", harness.View.Last.SelectedSession);
+        Assert.Equal(2, harness.Sessions.Reads);
+    }
+
+    [Fact]
     public async Task A_correct_password_starts_the_session_and_asks_to_close()
     {
         var harness = NewHarness(SecretPrompt, Accepted, Accepted);
@@ -304,6 +341,38 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task A_deleted_account_leaves_the_list_when_the_session_closes()
+    {
+        var harness = NewHarness();
+        harness.LastSessions.Write("bob", "GNOME");
+        await harness.Presenter.InitializeAsync();
+        harness.Users.SetUsers(new GreeterUser("bob", 1001, "Bob"));
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(["bob"], harness.View.Last.Users.Select(user => user.Name));
+        Assert.Equal("bob", harness.View.Last.SelectedUser);
+        Assert.Equal("GNOME", harness.View.Last.SelectedSession);
+        Assert.Equal(2, harness.Users.Reads);
+    }
+
+    [Fact]
+    public async Task A_changed_account_is_refreshed_when_the_session_closes()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+        harness.Users.SetUsers(
+            new GreeterUser("alice", 1000, "Alice Renamed"),
+            new GreeterUser("bob", 1001, "Bob"));
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(["Alice Renamed", "Bob"], harness.View.Last.Users.Select(user => user.DisplayName));
+        Assert.Equal("alice", harness.View.Last.SelectedUser);
+        Assert.Equal(2, harness.Users.Reads);
+    }
+
+    [Fact]
     public async Task A_disposed_presenter_ignores_the_view()
     {
         var harness = NewHarness(SecretPrompt, Accepted, Accepted);
@@ -330,6 +399,7 @@ public sealed class GreeterPresenterTests
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
         await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        Assert.Equal("Restart now", harness.View.Last.ConfirmLabel);
         harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.Reboots == 1);
 
@@ -368,7 +438,28 @@ public sealed class GreeterPresenterTests
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
         Assert.Equal("Shut down the machine?", harness.View.Snapshots.First(s => s.Confirmation is not null).Confirmation);
+        Assert.Equal("Shut down now", harness.View.Snapshots.First(s => s.Confirmation is not null).ConfirmLabel);
         Assert.Equal(0, harness.Power.Reboots);
+    }
+
+    [Fact]
+    public async Task A_power_action_keeps_the_greeter_busy_until_logind_answers()
+    {
+        var harness = NewHarness();
+        harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
+
+        Assert.True(harness.View.Busy);
+        Assert.True(harness.View.Last.Busy);
+        harness.Power.Hold.SetResult();
+        await WaitUntilAsync(() => !harness.View.Busy);
+
+        Assert.False(harness.View.Last.Busy);
     }
 
     [Fact]
@@ -490,6 +581,7 @@ public sealed class GreeterPresenterTests
                 new GreeterSession("GNOME", ["gnome-session"], GreeterSessionKind.Wayland, "gnome.desktop", "GNOME"),
             ]);
             var delay = new GatedDelay();
+            var users = new FakeUserDirectory([new GreeterUser("alice", 1000, "Alice"), new GreeterUser("bob", 1001, "Bob")]);
             var battery = _hasBattery
                 ? _battery is null ? new BatteryStatus(BatteryState.Unknown, 0) : _battery
                 : null;
@@ -498,7 +590,7 @@ public sealed class GreeterPresenterTests
                 Connect = _connectError is { } error
                     ? _ => ValueTask.FromResult(Result<GreetdClient>.Failure(error))
                     : _ => ValueTask.FromResult(Result<GreetdClient>.Success(GreetdClient.OverChannel(channel))),
-                Users = new FakeUserDirectory([new GreeterUser("alice", 1000, "Alice"), new GreeterUser("bob", 1001, "Bob")]),
+                Users = users,
                 Sessions = sessions,
                 Status = new SystemStatusReader(
                     new FakeProcStatusSource(new SystemStatus(
@@ -517,7 +609,7 @@ public sealed class GreeterPresenterTests
                 Delay = delay.WaitAsync,
             };
 
-            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power);
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions);
         }
     }
 
@@ -527,7 +619,9 @@ public sealed class GreeterPresenterTests
         RecordingChannel Channel,
         FakeLastSessions LastSessions,
         GatedDelay Delay,
-        FakePowerService Power);
+        FakePowerService Power,
+        FakeUserDirectory Users,
+        FakeSessionDirectory Sessions);
 
     private sealed class RecordingChannel : IGreetdChannel
     {

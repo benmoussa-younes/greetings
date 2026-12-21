@@ -33,7 +33,7 @@ public sealed class GreeterViewTests
                 Assert.Equal("09:05", view.FindControl<TextBlock>("ClockText")!.Text);
                 Assert.Equal("Saturday 12 December 2026", view.FindControl<TextBlock>("DateText")!.Text);
                 Assert.Equal(2, view.FindControl<ListBox>("UserList")!.ItemCount);
-                Assert.Null(view.FindControl<ComboBox>("SessionList"));
+                Assert.Equal(2, view.FindControl<ListBox>("SessionList")!.ItemCount);
                 Assert.Equal("Load 0.50 · Up 2 h 05 min", view.FindControl<TextBlock>("StatusText")!.Text);
                 Assert.Equal("Battery 82 %", view.FindControl<TextBlock>("BatteryText")!.Text);
                 Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
@@ -206,6 +206,57 @@ public sealed class GreeterViewTests
     }
 
     [Fact]
+    public async Task Selecting_another_session_publishes_its_name()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                string? selected = null;
+                view.SessionSelected += name => selected = name;
+                view.Render(Snapshot());
+
+                view.FindControl<ListBox>("SessionList")!.SelectedIndex = 1;
+
+                Assert.Equal("XFCE", selected);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_session_selector_hides_when_only_one_session_is_installed()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+                Assert.True(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+
+                view.Render(Snapshot() with
+                {
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                Settle(window);
+
+                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public async Task Rendering_a_selection_does_not_publish_it_back()
     {
         await HeadlessTestSession.RunAsync(() =>
@@ -287,11 +338,13 @@ public sealed class GreeterViewTests
                 var before = card.TranslatePoint(new Point(0, 0), view);
 
                 Assert.False(view.FindControl<Border>("Confirmation")!.IsVisible);
-                view.Render(Snapshot() with { Confirmation = "Shut down the machine?" });
+                view.Render(Snapshot() with { Confirmation = "Shut down the machine?", ConfirmLabel = "Shut down now" });
                 Settle(window);
 
                 Assert.True(view.FindControl<Border>("Confirmation")!.IsVisible);
                 Assert.Equal("Shut down the machine?", view.FindControl<TextBlock>("ConfirmationText")!.Text);
+                Assert.Equal("Shut down now", view.FindControl<Button>("ConfirmButton")!.Content);
+                Assert.True(view.FindControl<Button>("CancelButton")!.IsFocused);
                 Assert.Equal(before, card.TranslatePoint(new Point(0, 0), view));
 
                 view.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -317,6 +370,10 @@ public sealed class GreeterViewTests
                 view.Render(Snapshot() with { Busy = true });
 
                 Assert.False(view.FindControl<Button>("SignInButton")!.IsEnabled);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsEnabled);
+                Assert.False(view.FindControl<Button>("PowerOffButton")!.IsEnabled);
+                Assert.False(view.FindControl<ListBox>("UserList")!.IsEnabled);
+                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEnabled);
             }
             finally
             {

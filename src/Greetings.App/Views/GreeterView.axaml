@@ -88,6 +88,22 @@
       <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
     </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRule}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRule}" />
+    </Style>
+    <Style Selector="ListBox#SessionList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
+    </Style>
     <Style Selector="Button#RevealButton">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -182,7 +198,8 @@
                    BorderThickness="0"
                    Padding="0"
                    MaxHeight="164"
-                   SelectionMode="Single">
+                   SelectionMode="Single"
+                   IsEnabled="{Binding !Busy}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="views:GreeterUserItem">
                 <Grid ColumnDefinitions="Auto,*">
@@ -217,6 +234,35 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          <StackPanel Spacing="8"
+                      IsVisible="{Binding ShowSessionChoice}">
+            <TextBlock Text="Session"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource GreeterMuted}" />
+            <ListBox x:Name="SessionList"
+                     ItemsSource="{Binding Sessions}"
+                     SelectionMode="Single"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0"
+                     IsEnabled="{Binding !Busy}">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="8" />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="views:GreeterSessionItem">
+                  <TextBlock Text="{Binding Label}"
+                             FontSize="14"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource GreeterText}"
+                             VerticalAlignment="Center" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
           <StackPanel Spacing="8">
             <TextBlock x:Name="PasswordLabel"
                        Text="Password"
@@ -361,7 +407,7 @@
                     Foreground="{DynamicResource GreeterText}"
                     FontSize="14" />
             <Button x:Name="ConfirmButton"
-                    Content="Confirm"
+                    Content="{Binding ConfirmLabel}"
                     Height="36"
                     Padding="14,6"
                     CornerRadius="6"
@@ -407,14 +453,16 @@
                   Padding="12,6"
                   CornerRadius="8"
                   FontSize="14"
-                  FontWeight="Medium" />
+                  FontWeight="Medium"
+                  IsEnabled="{Binding !Busy}" />
           <Button x:Name="PowerOffButton"
                   Content="Shut down"
                   Height="40"
                   Padding="12,6"
                   CornerRadius="8"
                   FontSize="14"
-                  FontWeight="Medium" />
+                  FontWeight="Medium"
+                  IsEnabled="{Binding !Busy}" />
         </StackPanel>
       </Grid>
     </Grid>

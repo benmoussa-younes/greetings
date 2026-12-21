@@ -18,7 +18,10 @@ public sealed record GreeterUserItem(string Name, string DisplayName)
     }
 }
 
-public sealed record GreeterSessionItem(string Name, string Kind);
+public sealed record GreeterSessionItem(string Name, string Kind)
+{
+    public string Label => Kind.Length == 0 ? Name : $"{Name} · {Kind}";
+}
 
 public sealed record GreeterSnapshot
 {
@@ -46,11 +49,15 @@ public sealed record GreeterSnapshot
 
     public string? Confirmation { get; init; }
 
+    public string ConfirmLabel { get; init; } = "Confirm";
+
     public bool Busy { get; init; }
 
     public bool HasBanner => Banner is not null;
 
     public bool HasConfirmation => Confirmation is not null;
+
+    public bool ShowSessionChoice => Sessions.Count > 1;
 
     public bool HasBattery => !string.IsNullOrEmpty(BatteryLine);
 

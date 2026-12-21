@@ -34,6 +34,10 @@ internal sealed class KeyboardBackend(
 
     private const uint Down = 0xFF54;
 
+    private const uint Left = 0xFF51;
+
+    private const uint Right = 0xFF53;
+
     private const uint Escape = 0xFF1B;
 
     private const int EffectiveModifiers = 8;
@@ -291,13 +295,15 @@ internal sealed class KeyboardBackend(
             return;
         }
 
-        if (symbol is Up or Down or Escape)
+        if (symbol is Up or Down or Left or Right or Escape)
         {
             ResetCompose();
             var key = symbol switch
             {
                 Up => GreeterKey.Up,
                 Down => GreeterKey.Down,
+                Left => GreeterKey.Left,
+                Right => GreeterKey.Right,
                 _ => GreeterKey.Escape,
             };
             _post(() => target.Navigate(key));
