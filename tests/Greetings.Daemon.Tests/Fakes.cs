@@ -56,6 +56,10 @@ internal sealed class FakeWorker(string user) : IWorkerSession
 
     internal string Terminal { get; private set; } = string.Empty;
 
+    internal IReadOnlyList<string> StartCommand { get; private set; } = [];
+
+    internal IReadOnlyList<string> StartEnvironment { get; private set; } = [];
+
     internal int PrepareCount { get; private set; }
 
     internal bool Cancelled { get; private set; }
@@ -84,9 +88,11 @@ internal sealed class FakeWorker(string user) : IWorkerSession
             : Result<bool>.Success(true);
     }
 
-    public Result<bool> Start(string terminal)
+    public Result<bool> Start(string terminal, IReadOnlyList<string> command, IReadOnlyList<string> environment)
     {
         Terminal = terminal;
+        StartCommand = command.ToArray();
+        StartEnvironment = environment.ToArray();
         _started.TrySetResult();
         return StartFailure.Length > 0
             ? Result<bool>.Failure(new CoreError("worker.refused", StartFailure))

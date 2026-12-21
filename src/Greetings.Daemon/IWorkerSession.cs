@@ -11,7 +11,7 @@ internal interface IWorkerSession : IDisposable
 
     Result<bool> Prepare(string terminal);
 
-    Result<bool> Start(string terminal);
+    Result<bool> Start(string terminal, IReadOnlyList<string> command, IReadOnlyList<string> environment);
 
     int WaitForExit();
 

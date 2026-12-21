@@ -13,8 +13,18 @@ internal sealed record SessionDefinition(string Command, IReadOnlyList<string> A
 {
     internal static SessionDefinition For(SessionRequest request, string command)
     {
-        ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        return For(request, [command]);
+    }
+
+    internal static SessionDefinition For(SessionRequest request, IReadOnlyList<string> command)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Count == 0 || string.IsNullOrWhiteSpace(command[0]))
+        {
+            throw new ArgumentException("a session needs a command.", nameof(command));
+        }
 
         var environment = new List<string>();
         Set(environment, $"HOME={request.Account.Home}");
@@ -38,7 +48,7 @@ internal sealed record SessionDefinition(string Command, IReadOnlyList<string> A
             Set(environment, variable);
         }
 
-        return new SessionDefinition(command, [command], environment);
+        return new SessionDefinition(command[0], command.ToArray(), environment);
     }
 
     private static void Set(List<string> environment, string variable)

@@ -54,6 +54,79 @@ public sealed class GreeterSessionTests
     }
 
     [Fact]
+    public void Start_keeps_the_selected_command_and_environment()
+    {
+        var session = new GreeterSession();
+        var factory = new FakeWorkerFactory();
+        session.Handle(Create("alice"), factory);
+        session.Handle(Answer("secret-value"), factory);
+
+        var started = GreetdProtocol.Decode(
+            session.Handle(
+                new GreetdRequest(
+                    GreetdRequestKind.StartSession,
+                    string.Empty,
+                    string.Empty,
+                    ["/usr/local/bin/foyer-session"],
+                    ["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"]),
+                factory).Value).Value;
+
+        Assert.True(started.IsSuccess);
+        Assert.True(session.IsStarted);
+        Assert.Equal(["/usr/local/bin/foyer-session"], session.StartCommand);
+        Assert.Equal(["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"], session.StartEnvironment);
+    }
+
+    [Fact]
+    public void Start_accepts_an_empty_command_for_the_default_session()
+    {
+        var session = new GreeterSession();
+        var factory = new FakeWorkerFactory();
+        session.Handle(Create("alice"), factory);
+        session.Handle(Answer("secret-value"), factory);
+
+        var started = GreetdProtocol.Decode(
+            session.Handle(
+                new GreetdRequest(GreetdRequestKind.StartSession, string.Empty, string.Empty, [], []),
+                factory).Value).Value;
+
+        Assert.True(started.IsSuccess);
+        Assert.Empty(session.StartCommand);
+    }
+
+    [Fact]
+    public void Start_refuses_an_unreadable_session_selection()
+    {
+        var session = new GreeterSession();
+        var factory = new FakeWorkerFactory();
+        session.Handle(Create("alice"), factory);
+        session.Handle(Answer("secret-value"), factory);
+
+        var invalidCommand = GreetdProtocol.Decode(
+            session.Handle(
+                new GreetdRequest(
+                    GreetdRequestKind.StartSession,
+                    string.Empty,
+                    string.Empty,
+                    ["/usr/local/bin/foyer-session\n"],
+                    []),
+                factory).Value).Value;
+        var invalidEnvironment = GreetdProtocol.Decode(
+            session.Handle(
+                new GreetdRequest(
+                    GreetdRequestKind.StartSession,
+                    string.Empty,
+                    string.Empty,
+                    ["/usr/local/bin/foyer-session"],
+                    ["NOT_AN_ASSIGNMENT"]),
+                factory).Value).Value;
+
+        Assert.Equal(GreetdReplyKind.Failure, invalidCommand.Kind);
+        Assert.Equal(GreetdReplyKind.Failure, invalidEnvironment.Kind);
+        Assert.False(session.IsStarted);
+    }
+
+    [Fact]
     public void A_cancel_closes_the_worker()
     {
         var session = new GreeterSession();

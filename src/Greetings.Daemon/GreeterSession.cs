@@ -10,12 +10,18 @@ internal sealed class GreeterSession
 {
     private string _user = string.Empty;
     private IWorkerSession? _worker;
+    private IReadOnlyList<string> _command = [];
+    private IReadOnlyList<string> _environment = [];
     private bool _started;
     private bool _authenticated;
 
     internal string User => _user;
 
     internal bool IsStarted => _started;
+
+    internal IReadOnlyList<string> StartCommand => _command;
+
+    internal IReadOnlyList<string> StartEnvironment => _environment;
 
     internal Result<byte[]> Handle(GreetdRequest request, IWorkerSessionFactory factory)
     {
@@ -26,7 +32,7 @@ internal sealed class GreeterSession
         {
             GreetdRequestKind.CreateSession => Create(request, factory),
             GreetdRequestKind.AuthResponse => Answer(request),
-            GreetdRequestKind.StartSession => Start(),
+            GreetdRequestKind.StartSession => Start(request),
             GreetdRequestKind.CancelSession => Cancel(),
             _ => GreetdRequestCodec.EncodeError("the greeter sent a request this daemon does not know"),
         };
@@ -84,6 +90,8 @@ internal sealed class GreeterSession
         _worker?.Dispose();
         _worker = null;
         _user = string.Empty;
+        _command = [];
+        _environment = [];
         _started = false;
         _authenticated = false;
         var created = factory.Create(request.User);
@@ -118,13 +126,20 @@ internal sealed class GreeterSession
         return GreetdRequestCodec.EncodeSuccess();
     }
 
-    private Result<byte[]> Start()
+    private Result<byte[]> Start(GreetdRequest request)
     {
         if (_worker is null || !_authenticated)
         {
             return GreetdRequestCodec.EncodeError("no account was authenticated");
         }
 
+        if (!SessionWorker.IsValidSelection(request.Command, request.Environment))
+        {
+            return GreetdRequestCodec.EncodeError("the session choice could not be read");
+        }
+
+        _command = request.Command.ToArray();
+        _environment = request.Environment.ToArray();
         _started = true;
         return GreetdRequestCodec.EncodeSuccess();
     }
@@ -133,6 +148,8 @@ internal sealed class GreeterSession
     {
         _worker?.Cancel();
         _worker = null;
+        _command = [];
+        _environment = [];
         _started = false;
         _authenticated = false;
         return GreetdRequestCodec.EncodeSuccess();

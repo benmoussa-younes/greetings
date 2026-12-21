@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- The daemon starts the desktop session the greeter selected and passes its
+  environment, instead of always starting the fixed default session.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
