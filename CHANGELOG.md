@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-21
+
+### Fixed
+
+- The greeter reloads the account list after a session ends, so an account
+  deleted or changed during the session is refreshed before the next sign-in.
+
 ## [0.1.5] - 2026-12-20
 
 ### Changed
@@ -222,7 +229,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.6
 [0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
 [0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4
 [0.1.3]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.3
