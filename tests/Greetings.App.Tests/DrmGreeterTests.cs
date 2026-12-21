@@ -114,6 +114,54 @@ public sealed class DrmGreeterTests
     }
 
     [Fact]
+    public async Task A_click_with_the_cursor_over_another_account_selects_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var selected = new List<string>();
+                greeter.View.UserSelected += selected.Add;
+                greeter.View.Render(new GreeterSnapshot
+                {
+                    Users =
+                    [
+                        new GreeterUserItem("alice", "Alice"),
+                        new GreeterUserItem("bob", "Bob"),
+                    ],
+                    SelectedUser = "alice",
+                });
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var list = greeter.View.FindControl<ListBox>("UserList")!;
+                var item = list.GetVisualDescendants().OfType<ListBoxItem>().ElementAt(1);
+                Assert.True(item.Bounds.Width > 0, "the account row has no layout");
+                var center = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(center);
+
+                greeter.MoveCursor(center.Value - greeter.Cursor);
+                greeter.Click();
+
+                Assert.Equal(["bob"], selected);
+                Assert.Equal(1, list.SelectedIndex);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public async Task A_click_on_the_background_invokes_no_command()
     {
         await HeadlessTestSession.RunAsync(() =>

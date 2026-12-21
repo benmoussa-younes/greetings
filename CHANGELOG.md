@@ -14,6 +14,8 @@ and this project adheres to
 
 - The greeter reloads the account list after a session ends, so an account
   deleted or changed during the session is refreshed before the next sign-in.
+- Clicking an account in the greeter list with the pointer selects it instead
+  of only the arrow keys changing the selection.
 
 ## [0.1.5] - 2026-12-20
 

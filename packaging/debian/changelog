@@ -3,6 +3,7 @@ greetings (0.1.6-1) unstable; urgency=medium
   * Reload the account list when the greeter resumes after a session, so
     accounts deleted or changed during the session are refreshed before the
     next sign-in.
+  * Select an account when the pointer clicks its row in the greeter list.
 
  -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Mon, 21 Dec 2026 22:30:50 +0000
 
