@@ -116,7 +116,7 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
-        else if (item?.FindAncestorOfType<ListBox>() is { } list && item.DataContext is { } data)
+        else if (item?.FindAncestorOfType<ListBox>() is { IsEnabled: true } list && item.DataContext is { } data)
         {
             list.SelectedItem = data;
         }

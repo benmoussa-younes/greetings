@@ -29,6 +29,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         ConfirmButton.Click += OnConfirmClick;
         CancelButton.Click += OnCancelClick;
         UserList.SelectionChanged += OnUserSelectionChanged;
+        SessionList.SelectionChanged += OnSessionSelectionChanged;
         CardBorder.PointerPressed += OnCardPressed;
         RevealButton.Click += OnRevealClick;
     }
@@ -40,6 +41,8 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     public event Action? PasswordChanged;
 
     public event Action<string>? UserSelected;
+
+    public event Action<string>? SessionSelected;
 
     public event Action<string>? CommandInvoked;
 
@@ -63,15 +66,22 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        var hadConfirmation = (DataContext as GreeterSnapshot)?.HasConfirmation == true;
         _rendering = true;
         try
         {
             DataContext = snapshot;
             SelectAccount(snapshot.SelectedUser);
+            SelectSession(snapshot.SelectedSession);
         }
         finally
         {
             _rendering = false;
+        }
+
+        if (!hadConfirmation && snapshot.HasConfirmation)
+        {
+            CancelButton.Focus();
         }
     }
 
@@ -234,7 +244,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         if ((DataContext as GreeterSnapshot)?.HasConfirmation == true)
         {
-            CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
+            CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
         }
         else
         {
@@ -256,6 +266,18 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
                 if (users[next].Name != snapshot.SelectedUser)
                 {
                     UserSelected?.Invoke(users[next].Name);
+                }
+
+                break;
+            case GreeterKey.Left or GreeterKey.Right when snapshot is not null && snapshot.ShowSessionChoice:
+                var sessions = snapshot.Sessions;
+                var currentSession = Array.FindIndex(sessions.ToArray(), session => session.Name == snapshot.SelectedSession);
+                currentSession = currentSession < 0 ? 0 : currentSession;
+                var sessionStep = key == GreeterKey.Left ? -1 : 1;
+                var nextSession = (currentSession + sessionStep + sessions.Count) % sessions.Count;
+                if (sessions[nextSession].Name != snapshot.SelectedSession)
+                {
+                    SessionSelected?.Invoke(sessions[nextSession].Name);
                 }
 
                 break;
@@ -288,6 +310,15 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         if (UserList.SelectedIndex != index)
         {
             UserList.SelectedIndex = index;
+        }
+    }
+
+    private void SelectSession(string? name)
+    {
+        var index = IndexOf<GreeterSessionItem>(SessionList, name, static session => session.Name);
+        if (SessionList.SelectedIndex != index)
+        {
+            SessionList.SelectedIndex = index;
         }
     }
 
@@ -345,5 +376,15 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         }
 
         UserSelected?.Invoke(user.Name);
+    }
+
+    private void OnSessionSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_rendering || SessionList.SelectedItem is not GreeterSessionItem session)
+        {
+            return;
+        }
+
+        SessionSelected?.Invoke(session.Name);
     }
 }

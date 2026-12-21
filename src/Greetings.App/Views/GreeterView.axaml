@@ -182,7 +182,8 @@
                    BorderThickness="0"
                    Padding="0"
                    MaxHeight="164"
-                   SelectionMode="Single">
+                   SelectionMode="Single"
+                   IsEnabled="{Binding !Busy}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="views:GreeterUserItem">
                 <Grid ColumnDefinitions="Auto,*">
@@ -217,6 +218,31 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          <StackPanel Spacing="8"
+                      IsVisible="{Binding ShowSessionChoice}">
+            <TextBlock Text="Session"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource GreeterMuted}" />
+            <ComboBox x:Name="SessionList"
+                      ItemsSource="{Binding Sessions}"
+                      Height="44"
+                      HorizontalAlignment="Stretch"
+                      CornerRadius="12"
+                      Background="{DynamicResource GreeterField}"
+                      BorderBrush="{DynamicResource GreeterRuleStrong}"
+                      Foreground="{DynamicResource GreeterText}"
+                      IsEnabled="{Binding !Busy}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="views:GreeterSessionItem">
+                  <TextBlock Text="{Binding Label}"
+                             FontSize="15"
+                             Foreground="{DynamicResource GreeterText}"
+                             VerticalAlignment="Center" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
           <StackPanel Spacing="8">
             <TextBlock x:Name="PasswordLabel"
                        Text="Password"
@@ -361,7 +387,7 @@
                     Foreground="{DynamicResource GreeterText}"
                     FontSize="14" />
             <Button x:Name="ConfirmButton"
-                    Content="Confirm"
+                    Content="{Binding ConfirmLabel}"
                     Height="36"
                     Padding="14,6"
                     CornerRadius="6"
@@ -407,14 +433,16 @@
                   Padding="12,6"
                   CornerRadius="8"
                   FontSize="14"
-                  FontWeight="Medium" />
+                  FontWeight="Medium"
+                  IsEnabled="{Binding !Busy}" />
           <Button x:Name="PowerOffButton"
                   Content="Shut down"
                   Height="40"
                   Padding="12,6"
                   CornerRadius="8"
                   FontSize="14"
-                  FontWeight="Medium" />
+                  FontWeight="Medium"
+                  IsEnabled="{Binding !Busy}" />
         </StackPanel>
       </Grid>
     </Grid>

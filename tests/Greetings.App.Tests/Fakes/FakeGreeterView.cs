@@ -32,6 +32,8 @@ internal sealed class FakeGreeterView : IGreeterView
 
     public event Action<string>? UserSelected;
 
+    public event Action<string>? SessionSelected;
+
     public event Action<string>? CommandInvoked;
 
     public void SetBusy(bool busy) => Busy = busy;
@@ -61,6 +63,8 @@ internal sealed class FakeGreeterView : IGreeterView
     internal void Type() => PasswordChanged?.Invoke();
 
     internal void ChooseUser(string name) => UserSelected?.Invoke(name);
+
+    internal void ChooseSession(string name) => SessionSelected?.Invoke(name);
 
     internal void Invoke(string command) => CommandInvoked?.Invoke(command);
 }

@@ -157,7 +157,7 @@ public sealed class KeyboardSinkTests
     }
 
     [Fact]
-    public async Task Enter_confirms_when_a_confirmation_is_shown()
+    public async Task Enter_cancels_when_a_confirmation_is_shown()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -175,7 +175,45 @@ public sealed class KeyboardSinkTests
                 view.Submit();
 
                 Assert.Equal(0, submitted);
-                Assert.Equal([GreeterCommandIds.Confirm], commands);
+                Assert.Equal([GreeterCommandIds.Cancel], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Left_and_right_choose_neighbouring_sessions()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var sessions = new List<string>();
+                view.SessionSelected += sessions.Add;
+                var snapshot = new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                    ],
+                    SelectedSession = "Sway",
+                };
+
+                view.Render(snapshot);
+                view.Navigate(GreeterKey.Right);
+                view.Render(snapshot with { SelectedSession = "GNOME" });
+                view.Navigate(GreeterKey.Left);
+
+                Assert.Equal(["GNOME", "Sway"], sessions);
             }
             finally
             {

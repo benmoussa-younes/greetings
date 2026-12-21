@@ -27,7 +27,17 @@ internal sealed class FakeUserDirectory(IReadOnlyList<GreeterUser> users) : IUse
 
 internal sealed class FakeSessionDirectory(IReadOnlyList<GreeterSession> sessions) : ISessionDirectory
 {
-    public Result<IReadOnlyList<GreeterSession>> Read() => Result<IReadOnlyList<GreeterSession>>.Success(sessions);
+    private IReadOnlyList<GreeterSession> _sessions = sessions;
+
+    internal int Reads { get; private set; }
+
+    public Result<IReadOnlyList<GreeterSession>> Read()
+    {
+        Reads += 1;
+        return Result<IReadOnlyList<GreeterSession>>.Success(_sessions);
+    }
+
+    internal void SetSessions(params GreeterSession[] sessions) => _sessions = sessions;
 }
 
 internal sealed class FakeLastSessions : ILastSessionStore
