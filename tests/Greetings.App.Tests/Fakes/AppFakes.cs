@@ -12,7 +12,17 @@ namespace Greetings.App.Tests.Fakes;
 
 internal sealed class FakeUserDirectory(IReadOnlyList<GreeterUser> users) : IUserDirectory
 {
-    public Result<IReadOnlyList<GreeterUser>> Read() => Result<IReadOnlyList<GreeterUser>>.Success(users);
+    private IReadOnlyList<GreeterUser> _users = users;
+
+    internal int Reads { get; private set; }
+
+    public Result<IReadOnlyList<GreeterUser>> Read()
+    {
+        Reads += 1;
+        return Result<IReadOnlyList<GreeterUser>>.Success(_users);
+    }
+
+    internal void SetUsers(params GreeterUser[] users) => _users = users;
 }
 
 internal sealed class FakeSessionDirectory(IReadOnlyList<GreeterSession> sessions) : ISessionDirectory

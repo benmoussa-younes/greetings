@@ -122,6 +122,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.ClearPassword();
         Render();
         View.FocusPassword();
+        await RefreshUsersAsync().ConfigureAwait(true);
         await RefreshStatusAsync().ConfigureAwait(true);
         Render();
     }
@@ -206,6 +207,32 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.FocusPassword();
         await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
         Render();
+    }
+
+    private async Task RefreshUsersAsync(CancellationToken cancellationToken = default)
+    {
+        var users = await Task.Run(_options.Users.Read, cancellationToken).ConfigureAwait(true);
+        if (users.TryGetError(out _))
+        {
+            return;
+        }
+
+        var accounts = users.Value;
+        var selectedUser = accounts.Any(user => user.Name == _snapshot.SelectedUser)
+            ? _snapshot.SelectedUser
+            : accounts.Count == 0 ? null : accounts[0].Name;
+        var remembered = selectedUser is null
+            ? null
+            : await Task.Run(() => LastSessionOf(selectedUser), cancellationToken).ConfigureAwait(true);
+
+        _snapshot = _snapshot with
+        {
+            Users = accounts.Select(user => new GreeterUserItem(user.Name, user.DisplayName)).ToArray(),
+            SelectedUser = selectedUser,
+            SelectedSession = selectedUser == _snapshot.SelectedUser
+                ? _snapshot.SelectedSession
+                : ResolveSession(remembered),
+        };
     }
 
     private TimeSpan UntilNextMinute()

@@ -304,6 +304,38 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task A_deleted_account_leaves_the_list_when_the_session_closes()
+    {
+        var harness = NewHarness();
+        harness.LastSessions.Write("bob", "GNOME");
+        await harness.Presenter.InitializeAsync();
+        harness.Users.SetUsers(new GreeterUser("bob", 1001, "Bob"));
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(["bob"], harness.View.Last.Users.Select(user => user.Name));
+        Assert.Equal("bob", harness.View.Last.SelectedUser);
+        Assert.Equal("GNOME", harness.View.Last.SelectedSession);
+        Assert.Equal(2, harness.Users.Reads);
+    }
+
+    [Fact]
+    public async Task A_changed_account_is_refreshed_when_the_session_closes()
+    {
+        var harness = NewHarness();
+        await harness.Presenter.InitializeAsync();
+        harness.Users.SetUsers(
+            new GreeterUser("alice", 1000, "Alice Renamed"),
+            new GreeterUser("bob", 1001, "Bob"));
+
+        await harness.Presenter.ResumeAsync();
+
+        Assert.Equal(["Alice Renamed", "Bob"], harness.View.Last.Users.Select(user => user.DisplayName));
+        Assert.Equal("alice", harness.View.Last.SelectedUser);
+        Assert.Equal(2, harness.Users.Reads);
+    }
+
+    [Fact]
     public async Task A_disposed_presenter_ignores_the_view()
     {
         var harness = NewHarness(SecretPrompt, Accepted, Accepted);
@@ -490,6 +522,7 @@ public sealed class GreeterPresenterTests
                 new GreeterSession("GNOME", ["gnome-session"], GreeterSessionKind.Wayland, "gnome.desktop", "GNOME"),
             ]);
             var delay = new GatedDelay();
+            var users = new FakeUserDirectory([new GreeterUser("alice", 1000, "Alice"), new GreeterUser("bob", 1001, "Bob")]);
             var battery = _hasBattery
                 ? _battery is null ? new BatteryStatus(BatteryState.Unknown, 0) : _battery
                 : null;
@@ -498,7 +531,7 @@ public sealed class GreeterPresenterTests
                 Connect = _connectError is { } error
                     ? _ => ValueTask.FromResult(Result<GreetdClient>.Failure(error))
                     : _ => ValueTask.FromResult(Result<GreetdClient>.Success(GreetdClient.OverChannel(channel))),
-                Users = new FakeUserDirectory([new GreeterUser("alice", 1000, "Alice"), new GreeterUser("bob", 1001, "Bob")]),
+                Users = users,
                 Sessions = sessions,
                 Status = new SystemStatusReader(
                     new FakeProcStatusSource(new SystemStatus(
@@ -517,7 +550,7 @@ public sealed class GreeterPresenterTests
                 Delay = delay.WaitAsync,
             };
 
-            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power);
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users);
         }
     }
 
@@ -527,7 +560,8 @@ public sealed class GreeterPresenterTests
         RecordingChannel Channel,
         FakeLastSessions LastSessions,
         GatedDelay Delay,
-        FakePowerService Power);
+        FakePowerService Power,
+        FakeUserDirectory Users);
 
     private sealed class RecordingChannel : IGreetdChannel
     {
