@@ -22,6 +22,10 @@ and this project adheres to
 - Returning from a session starts a fresh greeter instead of resuming the
   paused one, so the sign-in screen is drawn reliably after Log out or Switch
   user; stopping a paused greeter no longer waits for the kill timeout.
+- The daemon grants the active session user read access to the input devices
+  for the duration of the session and revokes it when the session ends, so a
+  normal account without the input group can use the mouse and keyboard in
+  the Foyer session.
 - The handover after a session shows a plain green background, prepares the
   next green curtain on the new card before the old master is dropped, and
   switches the master and curtain back within the same grant, so the text

@@ -44,6 +44,7 @@ public sealed class LoginLoopTests
             GreeterCommand = "/bin/true",
         };
         using var loop = new LoginLoop(options, grants, new FakeWorkerFactory());
+        loop.RunSetfacl = _ => 0;
         var ownership = new FakeOwnership();
         loop.Terminal = ownership;
 
@@ -215,6 +216,7 @@ public sealed class LoginLoopTests
             GreeterCommand = "/bin/true",
         };
         using var loop = new LoginLoop(options, grants, new FakeWorkerFactory());
+        loop.RunSetfacl = _ => 0;
         loop.Terminal = new FakeOwnership();
         Assert.True(loop.OnSessionStarting("tester"));
         Assert.Equal(1, OpenCount(card));
@@ -363,6 +365,49 @@ public sealed class LoginLoopTests
         Assert.Equal(0, ownership.GraphicsCalls);
     }
 
+    [Fact]
+    public void A_session_gets_input_acl_and_the_acl_is_revoked_when_it_ends()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        var calls = new List<string[]>();
+        loop.RunSetfacl = arguments =>
+        {
+            calls.Add(arguments.ToArray());
+            return 0;
+        };
+
+        Assert.True(loop.OnSessionStarting("nassima"));
+        var grant = Assert.Single(calls);
+        Assert.Equal("-m", grant[0]);
+        Assert.Equal("u:nassima:r", grant[1]);
+        Assert.Contains(directory.File("event0"), grant);
+
+        loop.SessionLookup = _ => null;
+        loop.OnSessionEnded(0);
+
+        Assert.Contains(calls, call => call[0] == "-x" && call[1] == "u:nassima" && call.Contains(directory.File("event0")));
+        Assert.Equal(1, calls.Count(call => call[0] == "-m" && call[1] == "u:nassima:r"));
+    }
+
+    [Fact]
+    public void An_adopted_session_also_gets_input_acl()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        var calls = new List<string[]>();
+        loop.RunSetfacl = arguments =>
+        {
+            calls.Add(arguments.ToArray());
+            return 0;
+        };
+
+        loop.Adopt("nassima");
+
+        var grant = Assert.Single(calls);
+        Assert.Equal("u:nassima:r", grant[1]);
+    }
+
     private static LoginLoop NewLoop(TemporaryDirectory directory, out FakeOwnership ownership)
     {
         var card = directory.File("card0");
@@ -382,6 +427,7 @@ public sealed class LoginLoopTests
             GreeterCommand = "/bin/true",
         };
         var loop = new LoginLoop(options, new DeviceGrantService(card, [input], vt), new FakeWorkerFactory());
+        loop.RunSetfacl = _ => 0;
         ownership = new FakeOwnership();
         loop.Terminal = ownership;
         return loop;

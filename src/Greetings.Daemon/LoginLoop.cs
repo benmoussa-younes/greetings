@@ -61,6 +61,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private IVtOwnership? _terminal;
     private int _greeter;
     private bool _aclsApplied;
+    private string? _sessionAclUser;
     private volatile bool _sessionRunning;
     private int _disposed;
 
@@ -87,6 +88,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     internal Func<bool> SleepPending { get; set; } = static () => false;
 
     internal Func<bool> ShutdownPending { get; set; } = static () => false;
+
+    internal Func<IReadOnlyList<string>, int> RunSetfacl { get; set; } =
+        static arguments => WorkerSpawn.Run("/usr/bin/setfacl", arguments);
 
     internal bool AllowsDeviceGrant(int peerPid)
     {
@@ -187,6 +191,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _sessionRunning = true;
         _adopted = null;
         Volatile.Write(ref _sessionUser, user);
+        ApplySessionAcls(user);
         var taken = _grants.TakeCard();
         if (taken is not null)
         {
@@ -219,6 +224,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         var started = Environment.TickCount64;
         Console.Error.WriteLine($"greetingsd: the session ended ({status}); the greeter returns.");
         _ = Interlocked.Exchange(ref _sessionStarted, 0);
+        RevokeSessionAcls();
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = VtOwnership.TrySetConsoleMode(_options.SessionVtDevice, graphics: false);
@@ -430,6 +436,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _adopted = user;
         _sessionRunning = true;
         Volatile.Write(ref _sessionUser, user);
+        ApplySessionAcls(user);
         Console.Error.WriteLine($"greetingsd: the session of {user} is already running; the greeter waits.");
     }
 
@@ -689,7 +696,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         var arguments = new List<string> { "-m", "u:greetings:r" };
         arguments.AddRange(_grants.Inputs);
-        if (WorkerSpawn.Run("/usr/bin/setfacl", arguments) != 0)
+        if (RunSetfacl(arguments) != 0)
         {
             Console.Error.WriteLine("greetingsd: the greeter has no access to the input devices; the keyboard will be dead.");
             return;
@@ -707,8 +714,46 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         var arguments = new List<string> { "-x", "u:greetings" };
         arguments.AddRange(_grants.Inputs);
-        _ = WorkerSpawn.Run("/usr/bin/setfacl", arguments);
+        _ = RunSetfacl(arguments);
         _aclsApplied = false;
+    }
+
+    private void ApplySessionAcls(string user)
+    {
+        if (_grants.Inputs.Count == 0 || string.IsNullOrWhiteSpace(user))
+        {
+            return;
+        }
+
+        if (string.Equals(_sessionAclUser, user, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RevokeSessionAcls();
+        var arguments = new List<string> { "-m", string.Concat("u:", user, ":r") };
+        arguments.AddRange(_grants.Inputs);
+        if (RunSetfacl(arguments) != 0)
+        {
+            Console.Error.WriteLine($"greetingsd: {user} has no access to the input devices; the session mouse and keyboard will not work.");
+            return;
+        }
+
+        _sessionAclUser = user;
+    }
+
+    private void RevokeSessionAcls()
+    {
+        var user = _sessionAclUser;
+        _sessionAclUser = null;
+        if (user is null || _grants.Inputs.Count == 0)
+        {
+            return;
+        }
+
+        var arguments = new List<string> { "-x", string.Concat("u:", user) };
+        arguments.AddRange(_grants.Inputs);
+        _ = RunSetfacl(arguments);
     }
 
     private void WatchGreeter(int process)
