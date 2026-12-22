@@ -243,6 +243,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         WaitForSessionRecord();
         StopGreeter();
         ShowCurtain();
+        DrainCardEvents();
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = _terminal?.Activate(_greeterTerminal);
@@ -271,6 +272,20 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         if (!_curtain.Show((int)card.DangerousGetHandle()))
         {
             Console.Error.WriteLine("greetingsd: the handover background could not be shown.");
+        }
+    }
+
+    private void DrainCardEvents()
+    {
+        SafeFileHandle? card;
+        lock (_gate)
+        {
+            card = _heldCard;
+        }
+
+        if (card is not null)
+        {
+            DrmCurtain.DrainEvents((int)card.DangerousGetHandle());
         }
     }
 

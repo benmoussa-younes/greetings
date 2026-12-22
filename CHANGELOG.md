@@ -25,6 +25,9 @@ and this project adheres to
 - The handover after a session shows a plain green background and keeps the
   display card and DRM master across the greeter restart, so the text console
   no longer flashes after Log out, Switch user, Restart or Shut down.
+- Stale DRM page-flip events are drained before the retained display card is
+  handed to the new greeter, so the new greeter no longer crashes with an
+  access violation during display start after a session.
 
 ## [0.2.0] - 2026-12-21
 
