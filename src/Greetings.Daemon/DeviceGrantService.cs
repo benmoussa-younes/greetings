@@ -20,6 +20,8 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
 
     internal Func<int, bool>? GrantGate { get; set; }
 
+    internal Action? BeforeGrant { get; set; }
+
     internal SafeFileHandle? TakeCard()
     {
         lock (_gate)
@@ -27,17 +29,6 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             var card = _card;
             _card = null;
             return card;
-        }
-    }
-
-    internal void RetainCard(SafeFileHandle card)
-    {
-        ArgumentNullException.ThrowIfNull(card);
-
-        lock (_gate)
-        {
-            _card?.Dispose();
-            _card = card;
         }
     }
 
@@ -58,12 +49,11 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             var handles = new List<SafeFileHandle>();
             try
             {
-                if (_card is null)
-                {
-                    _card = File.OpenHandle(cardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-                }
+                BeforeGrant?.Invoke();
+                _card?.Dispose();
+                _card = null;
 
-                card = _card;
+                card = File.OpenHandle(cardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
                 handles.Add(card);
                 if (!DrmControl.TrySetMaster((int)card.DangerousGetHandle()))
                 {
@@ -77,6 +67,7 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
                 var descriptors = handles.Select(handle => (int)handle.DangerousGetHandle()).ToArray();
                 UnixFdPassing.Send(peer, Encoding.UTF8.GetBytes(grant.Encode()), descriptors);
                 keepCard = true;
+                _card = card;
                 return true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SocketException)
@@ -86,11 +77,6 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             }
             finally
             {
-                if (!keepCard && card is not null && ReferenceEquals(_card, card))
-                {
-                    _card = null;
-                }
-
                 foreach (var handle in handles)
                 {
                     if (!keepCard || handle != card)

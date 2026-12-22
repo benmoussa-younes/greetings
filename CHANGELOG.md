@@ -22,12 +22,14 @@ and this project adheres to
 - Returning from a session starts a fresh greeter instead of resuming the
   paused one, so the sign-in screen is drawn reliably after Log out or Switch
   user; stopping a paused greeter no longer waits for the kill timeout.
-- The handover after a session shows a plain green background and keeps the
-  display card and DRM master across the greeter restart, so the text console
-  no longer flashes after Log out, Switch user, Restart or Shut down.
-- Stale DRM page-flip events are drained before the retained display card is
-  handed to the new greeter, so the new greeter no longer crashes with an
-  access violation during display start after a session.
+- The handover after a session shows a plain green background and holds the
+  display card and DRM master until the new greeter asks for the devices, so
+  the text console does not flash and the new greeter opens a fresh DRM file
+  (no stale page-flip events or leftover GPU buffers across sessions). Each
+  grant releases the previous card; input access is kept across restarts and
+  the old paused greeter is discarded without waiting.
+- The greeter uses the embedded Inter font on the DRM path and reaches the
+  first frame faster after the handover.
 
 ## [0.2.0] - 2026-12-21
 

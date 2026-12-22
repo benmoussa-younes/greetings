@@ -121,6 +121,7 @@ internal static class Program
                 return AppBuilder.Configure<App>()
                     .UseSkia()
                     .UseHarfBuzz()
+                    .WithInterFont()
                     .StartLinuxDrm(args, card, 1.0, InputFor(events));
             }
 
@@ -188,7 +189,6 @@ internal static class Program
 
         var card = new DrmCard(descriptors[grant.Card]);
         var output = new DrmOutput(card, false, OutputOptions());
-        Console.Error.WriteLine($"greetings: output_ready elapsed_ms={ElapsedMilliseconds}");
         var pointer = new PointerBackend(grant.Devices, () => Drm);
         var keyboard = new KeyboardBackend(grant.Devices, () => Drm?.View);
         var input = new CompositeInputBackend(pointer, keyboard);
@@ -201,6 +201,7 @@ internal static class Program
             return AppBuilder.Configure<App>()
                 .UseSkia()
                 .UseHarfBuzz()
+                .WithInterFont()
                 .With(new LinuxFramebufferPlatformOptions { Fps = 60, ShouldRenderOnUIThread = true })
                 .StartLinuxDirect(arguments, output, input);
         }

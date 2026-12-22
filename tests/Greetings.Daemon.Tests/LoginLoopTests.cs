@@ -228,7 +228,7 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
-    public async Task A_retained_card_is_handed_to_the_next_greeter_without_reopening()
+    public async Task A_grant_opens_a_fresh_card_and_runs_the_before_grant_release()
     {
         using var directory = new TemporaryDirectory();
         var card = directory.File("card0");
@@ -239,6 +239,8 @@ public sealed class LoginLoopTests
         await File.WriteAllTextAsync(vt, "tty");
 
         var grants = new DeviceGrantService(card, [input], vt);
+        var released = 0;
+        grants.BeforeGrant = () => released++;
         var (client, server, listener) = SocketPair.Create(directory.File("first.sock"));
         Assert.True(grants.TrySend(server));
         var (descriptors, _) = UnixFdPassing.Receive(client, 256);
@@ -253,8 +255,7 @@ public sealed class LoginLoopTests
 
         var held = grants.TakeCard();
         Assert.NotNull(held);
-        Assert.Equal(1, OpenCount(card));
-        grants.RetainCard(held);
+        held.Dispose();
 
         var (secondClient, secondServer, secondListener) = SocketPair.Create(directory.File("second.sock"));
         Assert.True(grants.TrySend(secondServer));
@@ -264,9 +265,9 @@ public sealed class LoginLoopTests
             new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
         }
 
+        Assert.Equal(2, released);
         Assert.Equal(1, OpenCount(card));
-        Assert.Same(held, grants.TakeCard());
-        held!.Dispose();
+        grants.TakeCard()?.Dispose();
         secondClient.Dispose();
         secondServer.Dispose();
         secondListener.Dispose();

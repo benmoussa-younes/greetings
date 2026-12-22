@@ -30,25 +30,6 @@ internal sealed unsafe class DrmCurtain : IDisposable
     private uint _crtcId;
     private ModeInfo _mode;
 
-    internal static void DrainEvents(int descriptor)
-    {
-        var context = new EventContext { Version = 4 };
-        var poll = new PollFd { Fd = descriptor, Events = PollIn };
-        for (var guard = 0; guard < 1024; guard++)
-        {
-            poll.Revents = 0;
-            if (Poll(ref poll, 1, 0) <= 0)
-            {
-                return;
-            }
-
-            if (HandleEvent(descriptor, ref context) != 0)
-            {
-                return;
-            }
-        }
-    }
-
     public bool Show(int descriptor)
     {
         if (_fbId == 0 || _descriptor != descriptor)
@@ -284,26 +265,6 @@ internal sealed unsafe class DrmCurtain : IDisposable
         _mode = default;
     }
 
-    private const short PollIn = 1;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PollFd
-    {
-        public int Fd;
-        public short Events;
-        public short Revents;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct EventContext
-    {
-        public int Version;
-        public nint VBlankHandler;
-        public nint PageFlipHandler;
-        public nint PageFlipHandler2;
-        public nint SequenceHandler;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct ModeInfo
     {
@@ -384,12 +345,6 @@ internal sealed unsafe class DrmCurtain : IDisposable
         public ModeInfo Mode;
         public int GammaSize;
     }
-
-    [DllImport("libdrm.so.2", EntryPoint = "drmHandleEvent", SetLastError = true)]
-    private static extern int HandleEvent(int descriptor, ref EventContext context);
-
-    [DllImport("libc", EntryPoint = "poll", SetLastError = true)]
-    private static extern int Poll(ref PollFd descriptors, nuint count, int timeout);
 
     [DllImport("libdrm.so.2", EntryPoint = "drmModeGetResources", SetLastError = true)]
     private static extern Resources* DrmGetResources(int descriptor);

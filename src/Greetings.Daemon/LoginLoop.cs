@@ -59,6 +59,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private long _lastConsoleClear;
     private IVtOwnership? _terminal;
     private int _greeter;
+    private bool _aclsApplied;
     private volatile bool _sessionRunning;
     private int _disposed;
 
@@ -69,6 +70,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _factory = factory;
         _greeterTerminal = TerminalNumber(options.VtDevice);
         _sessionTerminal = TerminalNumber(options.SessionVtDevice);
+        _grants.BeforeGrant = ReleaseHeldCardForGrant;
     }
 
     internal string? SessionUser => Volatile.Read(ref _sessionUser);
@@ -222,7 +224,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         ReclaimGraphics();
         TakeMaster();
         ShowCurtain();
-        var prepared = Environment.TickCount64 - started;
         var shuttingDown = false;
         try
         {
@@ -233,10 +234,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             Console.Error.WriteLine($"greetingsd: could not check the shutdown state ({exception.GetType().Name}).");
         }
 
-        var checkedShutdown = Environment.TickCount64 - started;
         if (shuttingDown)
         {
-            Console.Error.WriteLine($"greetingsd: the system is shutting down; the greeter stays paused (ms={Environment.TickCount64 - started}).");
+            Console.Error.WriteLine("greetingsd: the system is shutting down; the greeter stays paused.");
             _sessionRunning = false;
             Volatile.Write(ref _sessionUser, null);
             _adopted = null;
@@ -244,23 +244,17 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
 
         WaitForSessionRecord();
-        var waitedRecord = Environment.TickCount64 - started;
-        StopGreeter();
-        var stopped = Environment.TickCount64 - started;
-        ShowCurtain();
-        DrainCardEvents();
+        StopGreeter(immediate: true, wait: false, keepAcls: true);
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = _terminal?.Activate(_greeterTerminal);
         }
 
-        var curtained = Environment.TickCount64 - started;
         _sessionRunning = false;
         Volatile.Write(ref _sessionUser, null);
         _adopted = null;
         StartGreeter();
-        Console.Error.WriteLine(
-            $"greetingsd: handover_ms prepare={prepared} shutdown_check={checkedShutdown - prepared} wait_record={waitedRecord - checkedShutdown} stop={stopped - waitedRecord} curtain={curtained - stopped} start={Environment.TickCount64 - curtained} total={Environment.TickCount64 - started}");
+        Console.Error.WriteLine($"greetingsd: handover_ms total={Environment.TickCount64 - started}");
     }
 
     private void ShowCurtain()
@@ -283,18 +277,28 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    private void DrainCardEvents()
+    private void ReleaseHeldCardForGrant()
     {
-        SafeFileHandle? card;
+        SafeFileHandle? held;
+        DrmCurtain? curtain;
         lock (_gate)
         {
-            card = _heldCard;
+            held = _heldCard;
+            _heldCard = null;
+            curtain = _curtain;
+            _curtain = null;
         }
 
-        if (card is not null)
+        curtain?.Dispose();
+        if (held is null)
         {
-            DrmCurtain.DrainEvents((int)card.DangerousGetHandle());
+            return;
         }
+
+        var descriptor = (int)held.DangerousGetHandle();
+        _ = DrmControl.TryDropMaster(descriptor);
+        held.Dispose();
+        Console.Error.WriteLine("greetingsd: released the display card for the new greeter.");
     }
 
     public void OnFramePresented()
@@ -611,13 +615,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 environment.Add($"XKB_DEFAULT_OPTIONS={keyboard.Options}");
             }
 
-            if (_heldCard is { } held)
-            {
-                _heldCard = null;
-                _grants.RetainCard(held);
-                Console.Error.WriteLine("greetingsd: kept the display card for the new greeter.");
-            }
-            else
+            if (_heldCard is null)
             {
                 ReleaseHeldCardForGreeter();
             }
@@ -648,7 +646,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private void ApplyAcls()
     {
-        if (_grants.Inputs.Count == 0)
+        if (_grants.Inputs.Count == 0 || _aclsApplied)
         {
             return;
         }
@@ -658,12 +656,15 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         if (WorkerSpawn.Run("/usr/bin/setfacl", arguments) != 0)
         {
             Console.Error.WriteLine("greetingsd: the greeter has no access to the input devices; the keyboard will be dead.");
+            return;
         }
+
+        _aclsApplied = true;
     }
 
     private void RevokeAcls()
     {
-        if (_grants.Inputs.Count == 0)
+        if (_grants.Inputs.Count == 0 || !_aclsApplied)
         {
             return;
         }
@@ -671,6 +672,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         var arguments = new List<string> { "-x", "u:greetings" };
         arguments.AddRange(_grants.Inputs);
         _ = WorkerSpawn.Run("/usr/bin/setfacl", arguments);
+        _aclsApplied = false;
     }
 
     private void WatchGreeter(int process)
@@ -701,7 +703,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    private void StopGreeter()
+    private void StopGreeter(bool immediate = false, bool wait = true, bool keepAcls = false)
     {
         int process;
         lock (_gate)
@@ -715,20 +717,45 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             return;
         }
 
-        _ = NativeChild.Stop(process);
-        var deadline = Environment.TickCount64 + StopBudget;
-        while (Environment.TickCount64 < deadline && !NativeChild.TryWait(process, out _))
-        {
-            Thread.Sleep(50);
-        }
-
-        if (!NativeChild.TryWait(process, out _) && NativeChild.Exists(process))
+        if (immediate)
         {
             _ = NativeChild.Kill(process, KillSignal);
-            _ = NativeChild.Wait(process);
+            if (!wait)
+            {
+                if (!keepAcls)
+                {
+                    RevokeAcls();
+                }
+
+                return;
+            }
+
+            var deadline = Environment.TickCount64 + StopBudget;
+            while (Environment.TickCount64 < deadline && NativeChild.Exists(process) && !NativeChild.TryWait(process, out _))
+            {
+                Thread.Sleep(1);
+            }
+        }
+        else
+        {
+            _ = NativeChild.Stop(process);
+            var deadline = Environment.TickCount64 + StopBudget;
+            while (Environment.TickCount64 < deadline && !NativeChild.TryWait(process, out _))
+            {
+                Thread.Sleep(50);
+            }
+
+            if (!NativeChild.TryWait(process, out _) && NativeChild.Exists(process))
+            {
+                _ = NativeChild.Kill(process, KillSignal);
+                _ = NativeChild.Wait(process);
+            }
         }
 
-        RevokeAcls();
+        if (!keepAcls)
+        {
+            RevokeAcls();
+        }
     }
 
     private const int PauseBudget = 100;
