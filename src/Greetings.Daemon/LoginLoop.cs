@@ -83,6 +83,8 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     internal Func<bool> SleepPending { get; set; } = static () => false;
 
+    internal Func<bool> ShutdownPending { get; set; } = LogindSleep.IsShuttingDown;
+
     internal bool AllowsDeviceGrant(int peerPid)
     {
         lock (_gate)
@@ -213,20 +215,37 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     {
         Console.Error.WriteLine($"greetingsd: the session ended ({status}); the greeter returns.");
         _ = Interlocked.Exchange(ref _sessionStarted, 0);
-        WaitForSessionRecord();
+        var shuttingDown = false;
+        try
+        {
+            shuttingDown = ShutdownPending();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"greetingsd: could not check the shutdown state ({exception.GetType().Name}).");
+        }
+
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = VtOwnership.TrySetConsoleMode(_options.SessionVtDevice, graphics: false);
-            ReclaimGraphics();
-            TakeMaster();
-            ResumeGreeter(waitForFrame: true);
-            _ = _terminal?.Activate(_greeterTerminal);
         }
-        else
+
+        ReclaimGraphics();
+        TakeMaster();
+        if (shuttingDown)
         {
-            ReclaimGraphics();
-            TakeMaster();
-            ResumeGreeter(waitForFrame: true);
+            Console.Error.WriteLine("greetingsd: the system is shutting down; the greeter stays paused.");
+            _sessionRunning = false;
+            Volatile.Write(ref _sessionUser, null);
+            _adopted = null;
+            return;
+        }
+
+        WaitForSessionRecord();
+        ResumeGreeter(waitForFrame: true);
+        if (_sessionTerminal != _greeterTerminal)
+        {
+            _ = _terminal?.Activate(_greeterTerminal);
         }
 
         _sessionRunning = false;

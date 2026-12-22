@@ -65,7 +65,7 @@ public sealed class GreeterPresenterTests
         await WaitUntilAsync(() => started);
 
         Assert.Contains(
-            """{"type":"start_session","cmd":["gnome-session"],"env":["XDG_CURRENT_DESKTOP=GNOME","XDG_SESSION_TYPE=wayland"]}""",
+            """{"type":"start_session","cmd":["gnome-session"],"env":["XDG_CURRENT_DESKTOP=GNOME","XDG_SESSION_DESKTOP=gnome","XDG_SESSION_TYPE=wayland"]}""",
             harness.Channel.Written);
         Assert.Equal("GNOME", harness.LastSessions.Read("alice").Value);
     }
@@ -103,7 +103,7 @@ public sealed class GreeterPresenterTests
         [
             """{"type":"create_session","username":"alice"}""",
             """{"type":"post_auth_message_response","response":"secret-value"}""",
-            """{"type":"start_session","cmd":["sway"],"env":["XDG_CURRENT_DESKTOP=Sway","XDG_SESSION_TYPE=wayland"]}""",
+            """{"type":"start_session","cmd":["sway"],"env":["XDG_CURRENT_DESKTOP=Sway","XDG_SESSION_DESKTOP=sway","XDG_SESSION_TYPE=wayland"]}""",
         ], harness.Channel.Written);
         Assert.Equal("Sway", harness.LastSessions.Read("alice").Value);
         Assert.Null(harness.View.Last.Banner);
@@ -499,8 +499,8 @@ public sealed class GreeterPresenterTests
         var wayland = new GreeterSession("GNOME", ["gnome-session"], GreeterSessionKind.Wayland, "gnome.desktop", "GNOME");
         var x11 = new GreeterSession("XFCE", ["xfce4-session"], GreeterSessionKind.X11, "xfce.desktop", "XFCE");
 
-        Assert.Equal(["XDG_CURRENT_DESKTOP=GNOME", "XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(wayland));
-        Assert.Equal(["XDG_CURRENT_DESKTOP=XFCE", "XDG_SESSION_TYPE=x11"], GreeterPresenter.SessionEnvironment(x11));
+        Assert.Equal(["XDG_CURRENT_DESKTOP=GNOME", "XDG_SESSION_DESKTOP=gnome", "XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(wayland));
+        Assert.Equal(["XDG_CURRENT_DESKTOP=XFCE", "XDG_SESSION_DESKTOP=xfce", "XDG_SESSION_TYPE=x11"], GreeterPresenter.SessionEnvironment(x11));
     }
 
     [Fact]
@@ -508,7 +508,7 @@ public sealed class GreeterPresenterTests
     {
         var session = new GreeterSession("Bare", ["bare"], GreeterSessionKind.Wayland, "bare.desktop", string.Empty);
 
-        Assert.Equal(["XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(session));
+        Assert.Equal(["XDG_SESSION_DESKTOP=bare", "XDG_SESSION_TYPE=wayland"], GreeterPresenter.SessionEnvironment(session));
     }
 
     [Fact]

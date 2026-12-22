@@ -8,10 +8,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- The session environment carries the selected session's desktop name for
+  both Wayland and X11 sessions.
+
 ### Fixed
 
 - The daemon starts the desktop session the greeter selected and passes its
   environment, instead of always starting the fixed default session.
+- On shutdown or reboot the greeter stays paused under the graphics console
+  and the terminal is reclaimed before waiting for the logind record.
 
 ## [0.2.0] - 2026-12-21
 

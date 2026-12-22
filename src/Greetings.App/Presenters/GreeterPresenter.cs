@@ -644,10 +644,16 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        var environment = new List<string>(2);
+        var environment = new List<string>(3);
         if (session.DesktopNames.Length > 0)
         {
             environment.Add($"XDG_CURRENT_DESKTOP={session.DesktopNames}");
+        }
+
+        var desktop = session.Name.Trim().ToLowerInvariant().Replace(' ', '-');
+        if (desktop.Length > 0)
+        {
+            environment.Add($"XDG_SESSION_DESKTOP={desktop}");
         }
 
         environment.Add(session.Kind == GreeterSessionKind.Wayland ? "XDG_SESSION_TYPE=wayland" : "XDG_SESSION_TYPE=x11");

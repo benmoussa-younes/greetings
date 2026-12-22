@@ -54,7 +54,7 @@ public sealed class LoginLoopTests
 
         ownership.SetText();
         loop.OnSessionEnded(0);
-        Assert.Equal(3, ownership.GraphicsCalls);
+        Assert.Equal(2, ownership.GraphicsCalls);
         Assert.Equal(1, OpenCount(card));
 
         await Task.Delay(50);
@@ -100,7 +100,29 @@ public sealed class LoginLoopTests
         loop.CheckAdopted();
 
         Assert.Null(loop.SessionUser);
-        Assert.Equal(2, ownership.GraphicsCalls);
+        Assert.Equal(1, ownership.GraphicsCalls);
+    }
+
+    [Fact]
+    public void A_shutdown_keeps_the_greeter_paused_and_keeps_graphics()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        loop.Adopt("tester");
+        loop.ShutdownPending = static () => true;
+        var looked = false;
+        loop.SessionLookup = _ =>
+        {
+            looked = true;
+            return null;
+        };
+
+        loop.OnSessionEnded(0);
+
+        Assert.True(ownership.Reclaims >= 1);
+        Assert.Equal(1, ownership.ConsoleMode());
+        Assert.False(looked);
+        Assert.Null(loop.SessionUser);
     }
 
     [Fact]
