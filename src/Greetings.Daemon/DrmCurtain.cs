@@ -24,35 +24,66 @@ internal sealed unsafe class DrmCurtain : IDisposable
     private int _descriptor;
     private uint _handle;
     private uint _fbId;
+    private uint _pitch;
     private ulong _mappedLength;
     private nint _mapped;
     private uint _connectorId;
     private uint _crtcId;
     private ModeInfo _mode;
 
-    public bool Show(int descriptor)
+    internal bool Prepare(int descriptor)
     {
-        if (_fbId == 0 || _descriptor != descriptor)
-        {
-            DisposeResources();
-            if (!TryCreate(descriptor))
-            {
-                return false;
-            }
-        }
-
-        if (TrySetCrtc())
+        if (_descriptor == descriptor && _handle != 0)
         {
             return true;
         }
 
         DisposeResources();
-        return TryCreate(descriptor) && TrySetCrtc();
+        return TryCreate(descriptor);
+    }
+
+    internal bool Show(int descriptor)
+    {
+        if (!Prepare(descriptor))
+        {
+            return false;
+        }
+
+        if (TryActivate(descriptor))
+        {
+            return true;
+        }
+
+        DisposeResources();
+        return Prepare(descriptor) && TryActivate(descriptor);
     }
 
     public void Dispose()
     {
         DisposeResources();
+    }
+
+    private bool TryActivate(int descriptor)
+    {
+        if (_fbId == 0)
+        {
+            if (DrmAddFb(
+                    descriptor,
+                    _mode.HDisplay,
+                    _mode.VDisplay,
+                    24,
+                    32,
+                    _pitch,
+                    _handle,
+                    out var fbId) != 0)
+            {
+                return false;
+            }
+
+            _fbId = fbId;
+        }
+
+        return TrySetCrtc();
     }
 
     private bool TryCreate(int descriptor)
@@ -188,22 +219,10 @@ internal sealed unsafe class DrmCurtain : IDisposable
                     }
                 }
 
-                if (DrmAddFb(
-                        descriptor,
-                        mode.HDisplay,
-                        mode.VDisplay,
-                        24,
-                        32,
-                        pitch,
-                        handle,
-                        out var fbId) != 0)
-                {
-                    return false;
-                }
-
                 _descriptor = descriptor;
                 _handle = handle;
-                _fbId = fbId;
+                _fbId = 0;
+                _pitch = pitch;
                 _mappedLength = size;
                 _mapped = mapped;
                 _connectorId = connectorId;
@@ -259,6 +278,7 @@ internal sealed unsafe class DrmCurtain : IDisposable
         _descriptor = 0;
         _handle = 0;
         _fbId = 0;
+        _pitch = 0;
         _mappedLength = 0;
         _connectorId = 0;
         _crtcId = 0;

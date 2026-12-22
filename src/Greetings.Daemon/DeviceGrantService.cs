@@ -20,7 +20,11 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
 
     internal Func<int, bool>? GrantGate { get; set; }
 
+    internal Action<int>? PrepareCard { get; set; }
+
     internal Action? BeforeGrant { get; set; }
+
+    internal Action<int>? AfterMaster { get; set; }
 
     internal SafeFileHandle? TakeCard()
     {
@@ -49,16 +53,20 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             var handles = new List<SafeFileHandle>();
             try
             {
-                BeforeGrant?.Invoke();
                 _card?.Dispose();
                 _card = null;
 
                 card = File.OpenHandle(cardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
                 handles.Add(card);
-                if (!DrmControl.TrySetMaster((int)card.DangerousGetHandle()))
+                var descriptor = (int)card.DangerousGetHandle();
+                PrepareCard?.Invoke(descriptor);
+                BeforeGrant?.Invoke();
+                if (!DrmControl.TrySetMaster(descriptor))
                 {
                     Console.Error.WriteLine($"greetingsd: {cardPath} is held by another master; the greeter will not draw.");
                 }
+
+                AfterMaster?.Invoke(descriptor);
 
                 var terminal = File.OpenHandle(vtPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
                 handles.Add(terminal);

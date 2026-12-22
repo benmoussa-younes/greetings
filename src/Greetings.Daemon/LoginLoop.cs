@@ -29,6 +29,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private readonly ServiceNotifier _notifier = new(Environment.GetEnvironmentVariable);
     private SafeFileHandle? _heldCard;
     private DrmCurtain? _curtain;
+    private DrmCurtain? _pendingCurtain;
     private long _lastWatchdog;
     private string? _sessionUser;
     private volatile string? _adopted;
@@ -70,7 +71,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _factory = factory;
         _greeterTerminal = TerminalNumber(options.VtDevice);
         _sessionTerminal = TerminalNumber(options.SessionVtDevice);
+        _grants.PrepareCard = PrepareCardForGrant;
         _grants.BeforeGrant = ReleaseHeldCardForGrant;
+        _grants.AfterMaster = ActivateCurtainForGrant;
     }
 
     internal string? SessionUser => Volatile.Read(ref _sessionUser);
@@ -277,6 +280,23 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
+    private void PrepareCardForGrant(int descriptor)
+    {
+        var curtain = new DrmCurtain();
+        if (!curtain.Prepare(descriptor))
+        {
+            curtain.Dispose();
+            Console.Error.WriteLine("greetingsd: the handover background could not be prepared.");
+            return;
+        }
+
+        lock (_gate)
+        {
+            _pendingCurtain?.Dispose();
+            _pendingCurtain = curtain;
+        }
+    }
+
     private void ReleaseHeldCardForGrant()
     {
         SafeFileHandle? held;
@@ -299,6 +319,22 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _ = DrmControl.TryDropMaster(descriptor);
         held.Dispose();
         Console.Error.WriteLine("greetingsd: released the display card for the new greeter.");
+    }
+
+    private void ActivateCurtainForGrant(int descriptor)
+    {
+        DrmCurtain? curtain;
+        lock (_gate)
+        {
+            curtain = _pendingCurtain;
+            _pendingCurtain = null;
+            _curtain = curtain;
+        }
+
+        if (curtain is null || !curtain.Show(descriptor))
+        {
+            Console.Error.WriteLine("greetingsd: the handover background could not be shown.");
+        }
     }
 
     public void OnFramePresented()
@@ -800,6 +836,8 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         StopGreeter();
         _curtain?.Dispose();
         _curtain = null;
+        _pendingCurtain?.Dispose();
+        _pendingCurtain = null;
         ReleaseHeldCard();
     }
 }
