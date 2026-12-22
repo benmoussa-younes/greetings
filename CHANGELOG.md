@@ -19,6 +19,9 @@ and this project adheres to
   environment, instead of always starting the fixed default session.
 - On shutdown or reboot the greeter stays paused under the graphics console
   and the terminal is reclaimed before waiting for the logind record.
+- Returning from a session starts a fresh greeter instead of resuming the
+  paused one, so the sign-in screen is drawn reliably after Log out or Switch
+  user; stopping a paused greeter no longer waits for the kill timeout.
 
 ## [0.2.0] - 2026-12-21
 

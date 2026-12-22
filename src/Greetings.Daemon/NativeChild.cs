@@ -17,7 +17,12 @@ internal static class NativeChild
 
     internal static bool IsRoot() => GetEffectiveUserId() == 0;
 
-    internal static bool Stop(int process) => Kill(process, Terminate);
+    internal static bool Stop(int process)
+    {
+        var terminated = Kill(process, Terminate);
+        var continued = Kill(process, ContinueSignal);
+        return terminated || continued;
+    }
 
     internal static bool Pause(int process) => Kill(process, StopSignal);
 

@@ -32,7 +32,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private string? _sessionUser;
     private volatile string? _adopted;
     private int _sessionStarted;
-    private readonly ManualResetEventSlim _framePresented = new(false);
     private volatile bool _listening;
     private volatile bool _stopping;
     private long _greeterStartedAt;
@@ -49,8 +48,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private const long GraphicsBudget = 500;
 
     private const long GraphicsQuiet = 50;
-
-    private const int FrameBudget = 500;
 
     private const int MonitorInterval = 100;
 
@@ -242,7 +239,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
 
         WaitForSessionRecord();
-        ResumeGreeter(waitForFrame: true);
+        StopGreeter();
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = _terminal?.Activate(_greeterTerminal);
@@ -251,14 +248,11 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _sessionRunning = false;
         Volatile.Write(ref _sessionUser, null);
         _adopted = null;
+        StartGreeter();
     }
 
     public void OnFramePresented()
     {
-        if (Volatile.Read(ref _disposed) == 0)
-        {
-            _framePresented.Set();
-        }
     }
 
     private void WaitForSessionRecord()
@@ -708,28 +702,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    private void ResumeGreeter(bool waitForFrame = false)
-    {
-        int process;
-        SafeFileHandle? card;
-        lock (_gate)
-        {
-            process = _greeter;
-            card = _heldCard;
-        }
-
-        if (process == 0)
-        {
-            return;
-        }
-
-        _framePresented.Reset();
-        var master = card is null || DrmControl.TrySetMaster((int)card.DangerousGetHandle());
-        var continued = NativeChild.Continue(process);
-        var presented = !waitForFrame || _framePresented.Wait(FrameBudget);
-        Console.Error.WriteLine($"greetingsd: resumed the greeter ({process}); master={master}; continued={continued}; first_frame={presented}.");
-    }
-
     private static int TerminalNumber(string device)
     {
         var index = device.LastIndexOf("tty", StringComparison.Ordinal);
@@ -745,6 +717,5 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         StopGreeter();
         ReleaseHeldCard();
-        _framePresented.Dispose();
     }
 }
