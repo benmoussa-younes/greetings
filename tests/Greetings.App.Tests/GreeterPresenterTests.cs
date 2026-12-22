@@ -512,6 +512,19 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public void The_session_desktop_id_comes_from_the_desktop_file()
+    {
+        var session = new GreeterSession(
+            "KDE Plasma",
+            ["startplasma-wayland"],
+            GreeterSessionKind.Wayland,
+            "/usr/share/wayland-sessions/plasma.desktop",
+            "KDE");
+
+        Assert.Contains("XDG_SESSION_DESKTOP=plasma", GreeterPresenter.SessionEnvironment(session));
+    }
+
+    [Fact]
     public void A_status_without_any_reading_is_not_a_line()
     {
         Assert.Null(GreeterPresenter.DescribeStatus(SystemStatus.Empty));

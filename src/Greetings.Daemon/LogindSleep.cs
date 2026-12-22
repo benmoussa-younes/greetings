@@ -19,12 +19,14 @@ internal static class LogindSleep
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
+    private static readonly TimeSpan ShutdownBudget = TimeSpan.FromMilliseconds(500);
+
     internal static bool IsPending() => IsPending(DBusAddress.System, Budget);
 
     internal static bool IsPending(string? address, TimeSpan budget) =>
         ReadProperty("PreparingForSleep", "sleep", address, budget);
 
-    internal static bool IsShuttingDown() => IsShuttingDown(DBusAddress.System, Budget);
+    internal static bool IsShuttingDown() => IsShuttingDown(DBusAddress.System, ShutdownBudget);
 
     internal static bool IsShuttingDown(string? address, TimeSpan budget) =>
         ReadProperty("PreparingForShutdown", "shutdown", address, budget);

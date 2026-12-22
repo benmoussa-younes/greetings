@@ -650,7 +650,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             environment.Add($"XDG_CURRENT_DESKTOP={session.DesktopNames}");
         }
 
-        var desktop = session.Name.Trim().ToLowerInvariant().Replace(' ', '-');
+        var desktop = DesktopId(session);
         if (desktop.Length > 0)
         {
             environment.Add($"XDG_SESSION_DESKTOP={desktop}");
@@ -658,6 +658,17 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
         environment.Add(session.Kind == GreeterSessionKind.Wayland ? "XDG_SESSION_TYPE=wayland" : "XDG_SESSION_TYPE=x11");
         return environment;
+    }
+
+    private static string DesktopId(GreeterSession session)
+    {
+        var source = Path.GetFileNameWithoutExtension(session.Source);
+        if (!string.IsNullOrWhiteSpace(source))
+        {
+            return source.Trim().ToLowerInvariant();
+        }
+
+        return session.Name.Trim().ToLowerInvariant().Replace(' ', '-');
     }
 
     private async Task<bool> AnswerAsync(GreetdClient client, Result<GreetdReply> reply, string password, CancellationToken cancellationToken)

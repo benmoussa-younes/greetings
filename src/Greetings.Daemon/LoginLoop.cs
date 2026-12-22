@@ -83,7 +83,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     internal Func<bool> SleepPending { get; set; } = static () => false;
 
-    internal Func<bool> ShutdownPending { get; set; } = LogindSleep.IsShuttingDown;
+    internal Func<bool> ShutdownPending { get; set; } = static () => false;
 
     internal bool AllowsDeviceGrant(int peerPid)
     {
@@ -215,6 +215,13 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     {
         Console.Error.WriteLine($"greetingsd: the session ended ({status}); the greeter returns.");
         _ = Interlocked.Exchange(ref _sessionStarted, 0);
+        if (_sessionTerminal != _greeterTerminal)
+        {
+            _ = VtOwnership.TrySetConsoleMode(_options.SessionVtDevice, graphics: false);
+        }
+
+        ReclaimGraphics();
+        TakeMaster();
         var shuttingDown = false;
         try
         {
@@ -225,13 +232,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             Console.Error.WriteLine($"greetingsd: could not check the shutdown state ({exception.GetType().Name}).");
         }
 
-        if (_sessionTerminal != _greeterTerminal)
-        {
-            _ = VtOwnership.TrySetConsoleMode(_options.SessionVtDevice, graphics: false);
-        }
-
-        ReclaimGraphics();
-        TakeMaster();
         if (shuttingDown)
         {
             Console.Error.WriteLine("greetingsd: the system is shutting down; the greeter stays paused.");
