@@ -28,6 +28,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private readonly long _startedAt = Environment.TickCount64;
     private readonly ServiceNotifier _notifier = new(Environment.GetEnvironmentVariable);
     private SafeFileHandle? _heldCard;
+    private DrmCurtain? _curtain;
     private long _lastWatchdog;
     private string? _sessionUser;
     private volatile string? _adopted;
@@ -219,6 +220,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         ReclaimGraphics();
         TakeMaster();
+        ShowCurtain();
         var shuttingDown = false;
         try
         {
@@ -240,6 +242,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
         WaitForSessionRecord();
         StopGreeter();
+        ShowCurtain();
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = _terminal?.Activate(_greeterTerminal);
@@ -249,6 +252,26 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         Volatile.Write(ref _sessionUser, null);
         _adopted = null;
         StartGreeter();
+    }
+
+    private void ShowCurtain()
+    {
+        SafeFileHandle? card;
+        lock (_gate)
+        {
+            card = _heldCard;
+        }
+
+        if (card is null)
+        {
+            return;
+        }
+
+        _curtain ??= new DrmCurtain();
+        if (!_curtain.Show((int)card.DangerousGetHandle()))
+        {
+            Console.Error.WriteLine("greetingsd: the handover background could not be shown.");
+        }
     }
 
     public void OnFramePresented()
@@ -565,7 +588,16 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 environment.Add($"XKB_DEFAULT_OPTIONS={keyboard.Options}");
             }
 
-            ReleaseHeldCardForGreeter();
+            if (_heldCard is { } held)
+            {
+                _heldCard = null;
+                _grants.RetainCard(held);
+                Console.Error.WriteLine("greetingsd: kept the display card for the new greeter.");
+            }
+            else
+            {
+                ReleaseHeldCardForGreeter();
+            }
 
             ApplyAcls();
             var started = WorkerSpawn.Spawn(
@@ -716,6 +748,8 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
 
         StopGreeter();
+        _curtain?.Dispose();
+        _curtain = null;
         ReleaseHeldCard();
     }
 }

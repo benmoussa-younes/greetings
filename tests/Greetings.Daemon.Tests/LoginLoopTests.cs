@@ -228,6 +228,51 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
+    public async Task A_retained_card_is_handed_to_the_next_greeter_without_reopening()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var input = directory.File("event0");
+        var vt = directory.File("tty1");
+        await File.WriteAllTextAsync(card, "card");
+        await File.WriteAllTextAsync(input, "keyboard");
+        await File.WriteAllTextAsync(vt, "tty");
+
+        var grants = new DeviceGrantService(card, [input], vt);
+        var (client, server, listener) = SocketPair.Create(directory.File("first.sock"));
+        Assert.True(grants.TrySend(server));
+        var (descriptors, _) = UnixFdPassing.Receive(client, 256);
+        foreach (var descriptor in descriptors)
+        {
+            new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
+        }
+
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+
+        var held = grants.TakeCard();
+        Assert.NotNull(held);
+        Assert.Equal(1, OpenCount(card));
+        grants.RetainCard(held);
+
+        var (secondClient, secondServer, secondListener) = SocketPair.Create(directory.File("second.sock"));
+        Assert.True(grants.TrySend(secondServer));
+        var (secondDescriptors, _) = UnixFdPassing.Receive(secondClient, 256);
+        foreach (var descriptor in secondDescriptors)
+        {
+            new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
+        }
+
+        Assert.Equal(1, OpenCount(card));
+        Assert.Same(held, grants.TakeCard());
+        held!.Dispose();
+        secondClient.Dispose();
+        secondServer.Dispose();
+        secondListener.Dispose();
+    }
+
+    [Fact]
     public void A_device_grant_is_refused_while_no_greeter_is_running_or_a_session_was_adopted()
     {
         using var directory = new TemporaryDirectory();

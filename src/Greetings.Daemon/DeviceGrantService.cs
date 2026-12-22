@@ -30,6 +30,17 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
         }
     }
 
+    internal void RetainCard(SafeFileHandle card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+
+        lock (_gate)
+        {
+            _card?.Dispose();
+            _card = card;
+        }
+    }
+
     internal bool TrySend(Socket peer, int peerPid = -1)
     {
         ArgumentNullException.ThrowIfNull(peer);
@@ -47,10 +58,12 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             var handles = new List<SafeFileHandle>();
             try
             {
-                _card?.Dispose();
-                _card = null;
+                if (_card is null)
+                {
+                    _card = File.OpenHandle(cardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                }
 
-                card = File.OpenHandle(cardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                card = _card;
                 handles.Add(card);
                 if (!DrmControl.TrySetMaster((int)card.DangerousGetHandle()))
                 {
@@ -64,7 +77,6 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
                 var descriptors = handles.Select(handle => (int)handle.DangerousGetHandle()).ToArray();
                 UnixFdPassing.Send(peer, Encoding.UTF8.GetBytes(grant.Encode()), descriptors);
                 keepCard = true;
-                _card = card;
                 return true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SocketException)
@@ -74,6 +86,11 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
             }
             finally
             {
+                if (!keepCard && card is not null && ReferenceEquals(_card, card))
+                {
+                    _card = null;
+                }
+
                 foreach (var handle in handles)
                 {
                     if (!keepCard || handle != card)

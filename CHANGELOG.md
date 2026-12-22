@@ -22,6 +22,9 @@ and this project adheres to
 - Returning from a session starts a fresh greeter instead of resuming the
   paused one, so the sign-in screen is drawn reliably after Log out or Switch
   user; stopping a paused greeter no longer waits for the kill timeout.
+- The handover after a session shows a plain green background and keeps the
+  display card and DRM master across the greeter restart, so the text console
+  no longer flashes after Log out, Switch user, Restart or Shut down.
 
 ## [0.2.0] - 2026-12-21
 
