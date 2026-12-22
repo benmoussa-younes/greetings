@@ -211,6 +211,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     public void OnSessionEnded(int status)
     {
+        var started = Environment.TickCount64;
         Console.Error.WriteLine($"greetingsd: the session ended ({status}); the greeter returns.");
         _ = Interlocked.Exchange(ref _sessionStarted, 0);
         if (_sessionTerminal != _greeterTerminal)
@@ -221,6 +222,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         ReclaimGraphics();
         TakeMaster();
         ShowCurtain();
+        var prepared = Environment.TickCount64 - started;
         var shuttingDown = false;
         try
         {
@@ -231,9 +233,10 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             Console.Error.WriteLine($"greetingsd: could not check the shutdown state ({exception.GetType().Name}).");
         }
 
+        var checkedShutdown = Environment.TickCount64 - started;
         if (shuttingDown)
         {
-            Console.Error.WriteLine("greetingsd: the system is shutting down; the greeter stays paused.");
+            Console.Error.WriteLine($"greetingsd: the system is shutting down; the greeter stays paused (ms={Environment.TickCount64 - started}).");
             _sessionRunning = false;
             Volatile.Write(ref _sessionUser, null);
             _adopted = null;
@@ -241,7 +244,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
 
         WaitForSessionRecord();
+        var waitedRecord = Environment.TickCount64 - started;
         StopGreeter();
+        var stopped = Environment.TickCount64 - started;
         ShowCurtain();
         DrainCardEvents();
         if (_sessionTerminal != _greeterTerminal)
@@ -249,10 +254,13 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             _ = _terminal?.Activate(_greeterTerminal);
         }
 
+        var curtained = Environment.TickCount64 - started;
         _sessionRunning = false;
         Volatile.Write(ref _sessionUser, null);
         _adopted = null;
         StartGreeter();
+        Console.Error.WriteLine(
+            $"greetingsd: handover_ms prepare={prepared} shutdown_check={checkedShutdown - prepared} wait_record={waitedRecord - checkedShutdown} stop={stopped - waitedRecord} curtain={curtained - stopped} start={Environment.TickCount64 - curtained} total={Environment.TickCount64 - started}");
     }
 
     private void ShowCurtain()

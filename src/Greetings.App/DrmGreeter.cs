@@ -151,6 +151,7 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
 
         await Presenter.InitializeAsync().ConfigureAwait(true);
         await Presenter.ActivateAsync().ConfigureAwait(true);
+        Console.Error.WriteLine($"greetings: ready elapsed_ms={Program.ElapsedMilliseconds}");
         Program.Host?.Logger.Log(LogLevel.Information, $"greeter ready after {Program.ElapsedMilliseconds} ms");
     }
 
