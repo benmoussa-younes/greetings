@@ -15,6 +15,14 @@ and this project adheres to
 
 ### Fixed
 
+- The package installs a narrow D-Bus system policy that lets the root daemon
+  own `org.gnome.DisplayManager` and the GNOME lock screen reach the version
+  property and reauthentication channel, so the lock screen authenticates
+  instead of logging `the display-manager service is unavailable`.
+- After `plymouth quit --retain-splash` the daemon waits a bounded time for
+  plymouthd to exit and retries DRM master acquisition before the first greeter
+  grant, instead of failing once on a master still held by Plymouth; the normal
+  first-attempt path is unchanged.
 - The daemon starts the desktop session the greeter selected and passes its
   environment, instead of always starting the fixed default session.
 - On shutdown or reboot the greeter stays paused under the graphics console
