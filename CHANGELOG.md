@@ -15,6 +15,9 @@ and this project adheres to
 
 ### Fixed
 
+- The daemon no longer forces the greeter terminal back for the first 20
+  seconds after it starts, so switching to another tty takes effect and the
+  greeter returns when tty1 is selected again.
 - The greeter no longer writes hover and click debug lines to stderr or
   enables duplicate Avalonia trace logging in its own builder.
 - The package installs a narrow D-Bus system policy that lets the root daemon

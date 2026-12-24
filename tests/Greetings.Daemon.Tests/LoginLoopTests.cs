@@ -409,6 +409,18 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
+    public void Switching_away_from_the_greeter_terminal_is_not_reverted()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        ownership.Active = 2;
+
+        loop.CheckActiveTerminal();
+
+        Assert.Equal(0, ownership.Activates);
+    }
+
+    [Fact]
     public void The_plymouth_wait_returns_immediately_when_plymouthd_is_gone()
     {
         using var directory = new TemporaryDirectory();
@@ -525,9 +537,18 @@ public sealed class LoginLoopTests
 
         internal int ClearCalls { get; private set; }
 
-        public int ActiveTerminal() => 0;
+        internal int Activates { get; private set; }
 
-        public bool Activate(int number) => true;
+        internal int Active { get; set; }
+
+        public int ActiveTerminal() => Active;
+
+        public bool Activate(int number)
+        {
+            Activates += 1;
+            Active = number;
+            return true;
+        }
 
         public bool SetGraphics()
         {

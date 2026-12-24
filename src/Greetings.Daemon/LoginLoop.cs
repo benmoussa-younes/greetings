@@ -25,7 +25,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private readonly object _gate = new();
     private readonly int _greeterTerminal;
     private readonly int _sessionTerminal;
-    private readonly long _startedAt = Environment.TickCount64;
     private readonly ServiceNotifier _notifier = new(Environment.GetEnvironmentVariable);
     private SafeFileHandle? _heldCard;
     private DrmCurtain? _curtain;
@@ -38,8 +37,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private volatile bool _stopping;
     private long _greeterStartedAt;
     private long _greeterBlockedUntil;
-
-    private const long ClaimWindow = 20_000;
 
     private const long GreeterMinimumLifetime = 5000;
 
@@ -627,20 +624,21 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 _notifier.Watchdog();
             }
 
-            var active = _terminal?.ActiveTerminal() ?? -1;
-            if (active == _greeterTerminal && !_sessionRunning)
-            {
-                _terminal?.SetGraphics();
-                StartGreeter();
-            }
-            else if (active != _greeterTerminal && !_sessionRunning)
-            {
-                StopGreeter();
-                if (Environment.TickCount64 - _startedAt < ClaimWindow)
-                {
-                    ActivateGreeterTerminal();
-                }
-            }
+            CheckActiveTerminal();
+        }
+    }
+
+    internal void CheckActiveTerminal()
+    {
+        var active = _terminal?.ActiveTerminal() ?? -1;
+        if (active == _greeterTerminal && !_sessionRunning)
+        {
+            _terminal?.SetGraphics();
+            StartGreeter();
+        }
+        else if (active != _greeterTerminal && !_sessionRunning)
+        {
+            StopGreeter();
         }
     }
 
