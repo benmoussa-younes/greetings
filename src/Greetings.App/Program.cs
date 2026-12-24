@@ -121,6 +121,7 @@ internal static class Program
                 return AppBuilder.Configure<App>()
                     .UseSkia()
                     .UseHarfBuzz()
+                    .WithInterFont()
                     .StartLinuxDrm(args, card, 1.0, InputFor(events));
             }
 
@@ -200,6 +201,7 @@ internal static class Program
             return AppBuilder.Configure<App>()
                 .UseSkia()
                 .UseHarfBuzz()
+                .WithInterFont()
                 .With(new LinuxFramebufferPlatformOptions { Fps = 60, ShouldRenderOnUIThread = true })
                 .StartLinuxDirect(arguments, output, input);
         }
@@ -296,8 +298,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() =>
         CoreAppBuilder.Configure<App>(ApplicationId)
-            .With(WaylandOptions())
-            .LogToTrace();
+            .With(WaylandOptions());
 
     internal static void PrintUsage()
     {

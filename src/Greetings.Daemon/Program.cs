@@ -147,6 +147,7 @@ internal static class Program
         var factory = new WorkerSessionHost(options.SessionCommand);
         using var loop = new LoginLoop(options, grants, factory);
         loop.SleepPending = LogindSleep.IsPending;
+        loop.ShutdownPending = LogindSleep.IsShuttingDown;
         GdmVerifierServer? verifier = null;
         GdmManagerService? manager = null;
         try

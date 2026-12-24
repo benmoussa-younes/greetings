@@ -22,7 +22,7 @@ public sealed class DeviceGrantServiceTests
         await File.WriteAllTextAsync(input, "keyboard");
         await File.WriteAllTextAsync(vt, "tty");
 
-        var grants = new DeviceGrantService(card, [input], vt);
+        var grants = new DeviceGrantService(card, [input], vt) { SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
         Assert.True(grants.TrySend(server));
 
@@ -50,7 +50,7 @@ public sealed class DeviceGrantServiceTests
         await File.WriteAllTextAsync(card, "card");
         await File.WriteAllTextAsync(vt, "tty");
 
-        var grants = new DeviceGrantService(card, [directory.File("missing")], vt);
+        var grants = new DeviceGrantService(card, [directory.File("missing")], vt) { SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
         Assert.True(grants.TrySend(server));
 
@@ -103,11 +103,125 @@ public sealed class DeviceGrantServiceTests
         var vt = directory.File("tty7");
         File.WriteAllText(card, "card");
         File.WriteAllText(vt, "tty");
-        var grants = new DeviceGrantService(card, [], vt) { GrantGate = pid => pid == 42 };
+        var grants = new DeviceGrantService(card, [], vt) { GrantGate = pid => pid == 42, SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
 
         Assert.True(grants.TrySend(server, 42));
         Assert.NotNull(grants.TakeCard() ?? null);
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+    }
+
+    [Fact]
+    public void The_normal_master_path_does_not_wait_or_retry()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var vt = directory.File("tty7");
+        File.WriteAllText(card, "card");
+        File.WriteAllText(vt, "tty");
+        var attempts = 0;
+        var sleeps = 0;
+        var grants = new DeviceGrantService(card, [], vt)
+        {
+            SetMaster = _ =>
+            {
+                attempts += 1;
+                return true;
+            },
+            Clock = () => 0,
+            Sleep = _ => sleeps += 1,
+        };
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+
+        Assert.True(grants.TrySend(server));
+        Assert.Equal(1, attempts);
+        Assert.Equal(0, sleeps);
+        CloseAll(UnixFdPassing.Receive(client, 256).Descriptors);
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+    }
+
+    [Fact]
+    public void The_master_acquisition_retries_until_the_other_master_releases()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var vt = directory.File("tty7");
+        File.WriteAllText(card, "card");
+        File.WriteAllText(vt, "tty");
+        var attempts = 0;
+        var sleeps = 0;
+        var now = 0L;
+        var order = new List<string>();
+        var grants = new DeviceGrantService(card, [], vt)
+        {
+            SetMaster = _ =>
+            {
+                attempts += 1;
+                order.Add("master");
+                return attempts >= 3;
+            },
+            Clock = () => now,
+            Sleep = milliseconds =>
+            {
+                sleeps += 1;
+                now += milliseconds;
+            },
+            MasterWaitBudget = 100,
+            MasterPollInterval = 10,
+            BeforeGrant = () => order.Add("before"),
+            AfterMaster = _ => order.Add("after"),
+        };
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+
+        Assert.True(grants.TrySend(server));
+        Assert.Equal(3, attempts);
+        Assert.Equal(2, sleeps);
+        Assert.Equal(20, now);
+        Assert.Equal(["before", "master", "master", "master", "after"], order);
+        CloseAll(UnixFdPassing.Receive(client, 256).Descriptors);
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+    }
+
+    [Fact]
+    public void The_master_retry_is_bounded()
+    {
+        using var directory = new TemporaryDirectory();
+        var card = directory.File("card0");
+        var vt = directory.File("tty7");
+        File.WriteAllText(card, "card");
+        File.WriteAllText(vt, "tty");
+        var attempts = 0;
+        var sleeps = 0;
+        var now = 0L;
+        var grants = new DeviceGrantService(card, [], vt)
+        {
+            SetMaster = _ =>
+            {
+                attempts += 1;
+                return false;
+            },
+            Clock = () => now,
+            Sleep = milliseconds =>
+            {
+                sleeps += 1;
+                now += milliseconds;
+            },
+            MasterWaitBudget = 100,
+            MasterPollInterval = 10,
+        };
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+
+        Assert.True(grants.TrySend(server));
+        Assert.Equal(11, attempts);
+        Assert.Equal(10, sleeps);
+        Assert.Equal(100, now);
+        CloseAll(UnixFdPassing.Receive(client, 256).Descriptors);
         client.Dispose();
         server.Dispose();
         listener.Dispose();

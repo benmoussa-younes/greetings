@@ -13,8 +13,18 @@ internal sealed record SessionDefinition(string Command, IReadOnlyList<string> A
 {
     internal static SessionDefinition For(SessionRequest request, string command)
     {
-        ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        return For(request, [command]);
+    }
+
+    internal static SessionDefinition For(SessionRequest request, IReadOnlyList<string> command)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Count == 0 || string.IsNullOrWhiteSpace(command[0]))
+        {
+            throw new ArgumentException("a session needs a command.", nameof(command));
+        }
 
         var environment = new List<string>();
         Set(environment, $"HOME={request.Account.Home}");
@@ -26,7 +36,6 @@ internal sealed record SessionDefinition(string Command, IReadOnlyList<string> A
         Set(environment, "XDG_SESSION_CLASS=user");
         Set(environment, "XDG_SESSION_DESKTOP=gnome");
         Set(environment, "XDG_CURRENT_DESKTOP=GNOME");
-        Set(environment, "GDK_BACKEND=wayland");
         Set(environment, $"XDG_VTNR={VirtualTerminal(request.Terminal)}");
         foreach (var variable in request.PamEnvironment)
         {
@@ -38,7 +47,15 @@ internal sealed record SessionDefinition(string Command, IReadOnlyList<string> A
             Set(environment, variable);
         }
 
-        return new SessionDefinition(command, [command], environment);
+        Set(environment, Value(environment, "XDG_SESSION_TYPE") == "x11" ? "GDK_BACKEND=x11" : "GDK_BACKEND=wayland");
+        return new SessionDefinition(command[0], command.ToArray(), environment);
+    }
+
+    private static string Value(List<string> environment, string name)
+    {
+        var prefix = name + "=";
+        var entry = environment.Find(variable => variable.StartsWith(prefix, StringComparison.Ordinal));
+        return entry is null ? string.Empty : entry[prefix.Length..];
     }
 
     private static void Set(List<string> environment, string variable)

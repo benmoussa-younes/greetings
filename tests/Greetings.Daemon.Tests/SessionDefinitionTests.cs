@@ -27,6 +27,7 @@ public sealed class SessionDefinitionTests
         var definition = SessionDefinition.For(new SessionRequest(Alice, "/dev/tty8", [], []), "/usr/bin/gnome-session");
 
         Assert.Contains("XDG_SESSION_TYPE=wayland", definition.Environment);
+        Assert.Contains("GDK_BACKEND=wayland", definition.Environment);
         Assert.Contains("XDG_SESSION_CLASS=user", definition.Environment);
         Assert.Contains("XDG_CURRENT_DESKTOP=GNOME", definition.Environment);
         Assert.Contains("XDG_VTNR=8", definition.Environment);
@@ -69,7 +70,35 @@ public sealed class SessionDefinitionTests
 
         Assert.Contains("XDG_SESSION_TYPE=x11", definition.Environment);
         Assert.DoesNotContain("XDG_SESSION_TYPE=wayland", definition.Environment);
+        Assert.Contains("GDK_BACKEND=x11", definition.Environment);
+        Assert.DoesNotContain("GDK_BACKEND=wayland", definition.Environment);
         Assert.Contains("EXTRA=1", definition.Environment);
+    }
+
+    [Fact]
+    public void A_session_command_list_keeps_its_arguments()
+    {
+        var definition = SessionDefinition.For(
+            new SessionRequest(Alice, "/dev/tty8", [], []),
+            ["/usr/bin/sway", "--debug"]);
+
+        Assert.Equal("/usr/bin/sway", definition.Command);
+        Assert.Equal(["/usr/bin/sway", "--debug"], definition.Arguments);
+    }
+
+    [Fact]
+    public void The_session_environment_overrides_the_default_desktop()
+    {
+        var definition = SessionDefinition.For(
+            new SessionRequest(
+                Alice,
+                "/dev/tty8",
+                ["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"],
+                []),
+            "/usr/local/bin/foyer-session");
+
+        Assert.Contains("XDG_CURRENT_DESKTOP=Foyer", definition.Environment);
+        Assert.DoesNotContain("XDG_CURRENT_DESKTOP=GNOME", definition.Environment);
     }
 
     [Theory]

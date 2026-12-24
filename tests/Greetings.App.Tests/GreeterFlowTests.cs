@@ -38,7 +38,7 @@ public sealed class GreeterFlowTests
         [
             """{"type":"create_session","username":"alice"}""",
             """{"type":"post_auth_message_response","response":"secret-value"}""",
-            """{"type":"start_session","cmd":["sway","--debug"],"env":["XDG_CURRENT_DESKTOP=sway","XDG_SESSION_TYPE=wayland"]}""",
+            """{"type":"start_session","cmd":["sway","--debug"],"env":["XDG_CURRENT_DESKTOP=sway","XDG_SESSION_DESKTOP=sway","XDG_SESSION_TYPE=wayland"]}""",
         ], server.Received);
         Assert.Equal(string.Empty, harness.View.Password);
     }

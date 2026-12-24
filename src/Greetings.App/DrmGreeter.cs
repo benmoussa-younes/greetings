@@ -98,7 +98,6 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         {
             _hover = name;
             View.SetHover(name == "none" ? null : name);
-            Console.Error.WriteLine($"greetings: hover {name} at {_cursor.X:0},{_cursor.Y:0}");
         }
     }
 
@@ -111,7 +110,6 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         var hit = View.InputHitTest(_cursor) as Control;
         var button = hit as Button ?? hit?.FindAncestorOfType<Button>();
         var item = hit as ListBoxItem ?? hit?.FindAncestorOfType<ListBoxItem>();
-        Console.Error.WriteLine($"greetings: click at {_cursor.X:0},{_cursor.Y:0} bounds={Root.Bounds.Width:0}x{Root.Bounds.Height:0} hit={hit?.GetType().Name ?? "none"} button={button?.Name ?? "none"}");
         if (button is not null)
         {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -151,6 +149,7 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
 
         await Presenter.InitializeAsync().ConfigureAwait(true);
         await Presenter.ActivateAsync().ConfigureAwait(true);
+        Console.Error.WriteLine($"greetings: ready elapsed_ms={Program.ElapsedMilliseconds}");
         Program.Host?.Logger.Log(LogLevel.Information, $"greeter ready after {Program.ElapsedMilliseconds} ms");
     }
 

@@ -9,9 +9,9 @@ namespace Greetings.Daemon;
 [SupportedOSPlatform("linux")]
 internal sealed class GdmManagerService : IDisposable
 {
-    private const string Destination = "org.gnome.DisplayManager";
+    internal const string Destination = "org.gnome.DisplayManager";
 
-    private const string ManagerPath = "/org/gnome/DisplayManager/Manager";
+    internal const string ManagerPath = "/org/gnome/DisplayManager/Manager";
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 

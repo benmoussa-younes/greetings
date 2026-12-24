@@ -120,8 +120,13 @@ internal sealed class WorkerSessionHost : IWorkerSessionFactory
             }
         }
 
-        public Result<bool> Start(string terminal)
+        public Result<bool> Start(string terminal, IReadOnlyList<string> command, IReadOnlyList<string> environment)
         {
+            if (!SessionWorker.TryEncodeStart(terminal, command, environment, out var line))
+            {
+                return Result<bool>.Failure(new CoreError("worker.refused", "the session choice could not be read"));
+            }
+
             lock (_gate)
             {
                 if (Volatile.Read(ref _closed) != 0)
@@ -131,7 +136,7 @@ internal sealed class WorkerSessionHost : IWorkerSessionFactory
 
                 try
                 {
-                    _writer.WriteLine($"start {terminal}");
+                    _writer.WriteLine(line);
                     var reply = _reader.ReadLine();
                     return reply is null
                         ? Result<bool>.Success(true)

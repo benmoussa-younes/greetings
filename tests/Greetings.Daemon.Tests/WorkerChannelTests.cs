@@ -11,6 +11,49 @@ public sealed class WorkerChannelTests
     private const int AbsentProcess = 0x7FFFFFFE;
 
     [Fact]
+    public void The_start_selection_round_trips_with_arguments_and_environment()
+    {
+        Assert.True(SessionWorker.TryEncodeStart(
+            "/dev/tty1",
+            ["/usr/local/bin/foyer-session", "two words"],
+            ["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"],
+            out var line));
+        Assert.True(SessionWorker.TryDecodeStart(line, out var terminal, out var command, out var environment));
+
+        Assert.Equal("/dev/tty1", terminal);
+        Assert.Equal(["/usr/local/bin/foyer-session", "two words"], command);
+        Assert.Equal(["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"], environment);
+    }
+
+    [Fact]
+    public void An_empty_start_selection_round_trips_for_the_default_session()
+    {
+        Assert.True(SessionWorker.TryEncodeStart("/dev/tty1", [], [], out var line));
+        Assert.True(SessionWorker.TryDecodeStart(line, out var terminal, out var command, out var environment));
+
+        Assert.Equal("/dev/tty1", terminal);
+        Assert.Empty(command);
+        Assert.Empty(environment);
+    }
+
+    [Fact]
+    public void Malformed_start_selections_are_refused()
+    {
+        Assert.False(SessionWorker.TryEncodeStart("/dev/tty1", ["/usr/local/bin/foyer-session\n"], [], out _));
+        Assert.False(SessionWorker.TryEncodeStart("/dev/tty1", ["/usr/local/bin/foyer-session"], ["BROKEN"], out _));
+        Assert.False(SessionWorker.TryEncodeStart("", ["/usr/local/bin/foyer-session"], [], out _));
+        Assert.False(SessionWorker.TryEncodeStart(
+            "/dev/tty1",
+            Enumerable.Repeat("argument", 33).ToArray(),
+            [],
+            out _));
+        Assert.False(SessionWorker.TryDecodeStart("start not_base64 0 0", out _, out _, out _));
+        Assert.False(SessionWorker.TryDecodeStart("start L2Rldi90dHkx 0 0 extra", out _, out _, out _));
+        Assert.False(SessionWorker.TryDecodeStart("start L2Rldi90dHkx -1 0", out _, out _, out _));
+        Assert.False(SessionWorker.TryDecodeStart("start L2Rldi90dHkx 1 0", out _, out _, out _));
+    }
+
+    [Fact]
     public void Waiting_for_the_worker_and_then_disposing_the_channel_does_not_throw()
     {
         var pair = WorkerSpawn.SocketPair().Value;

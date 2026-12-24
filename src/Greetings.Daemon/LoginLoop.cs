@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.Versioning;
+using Core.Results;
 using Greetings.Core.Adapters;
 using Microsoft.Win32.SafeHandles;
 
@@ -25,20 +26,18 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private readonly object _gate = new();
     private readonly int _greeterTerminal;
     private readonly int _sessionTerminal;
-    private readonly long _startedAt = Environment.TickCount64;
     private readonly ServiceNotifier _notifier = new(Environment.GetEnvironmentVariable);
     private SafeFileHandle? _heldCard;
+    private DrmCurtain? _curtain;
+    private DrmCurtain? _pendingCurtain;
     private long _lastWatchdog;
     private string? _sessionUser;
     private volatile string? _adopted;
     private int _sessionStarted;
-    private readonly ManualResetEventSlim _framePresented = new(false);
     private volatile bool _listening;
     private volatile bool _stopping;
     private long _greeterStartedAt;
     private long _greeterBlockedUntil;
-
-    private const long ClaimWindow = 20_000;
 
     private const long GreeterMinimumLifetime = 5000;
 
@@ -50,17 +49,36 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private const long GraphicsQuiet = 50;
 
-    private const int FrameBudget = 500;
-
     private const int MonitorInterval = 100;
 
     private const int ConsoleGuardInterval = 5;
 
     private const int ConsoleClearInterval = 100;
 
+    private const long PlymouthExitBudget = 1000;
+
+    private const int PlymouthExitPoll = 20;
+
+    private const string PlymouthPidPath = "/run/plymouth/pid";
+
     private long _lastConsoleClear;
     private IVtOwnership? _terminal;
     private int _greeter;
+
+    internal int GreeterStartRequests { get; private set; }
+
+    internal int GreeterStopRequests { get; private set; }
+
+    internal bool Listening
+    {
+        get => _listening;
+        set => _listening = value;
+    }
+
+    internal Func<Result<int>>? SpawnGreeter { get; set; }
+
+    private bool _aclsApplied;
+    private string? _sessionAclUser;
     private volatile bool _sessionRunning;
     private int _disposed;
 
@@ -71,6 +89,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _factory = factory;
         _greeterTerminal = TerminalNumber(options.VtDevice);
         _sessionTerminal = TerminalNumber(options.SessionVtDevice);
+        _grants.PrepareCard = PrepareCardForGrant;
+        _grants.BeforeGrant = ReleaseHeldCardForGrant;
+        _grants.AfterMaster = ActivateCurtainForGrant;
     }
 
     internal string? SessionUser => Volatile.Read(ref _sessionUser);
@@ -82,6 +103,21 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     internal Func<string, bool> LockSession { get; set; } = LogindLock.TryLock;
 
     internal Func<bool> SleepPending { get; set; } = static () => false;
+
+    internal Func<bool> ShutdownPending { get; set; } = static () => false;
+
+    internal Func<IReadOnlyList<string>, int> RunSetfacl { get; set; } =
+        static arguments => WorkerSpawn.Run("/usr/bin/setfacl", arguments);
+
+    internal Func<bool> PlymouthRunning { get; set; } = static () => File.Exists(PlymouthPidPath);
+
+    internal Func<long> Clock { get; set; } = static () => Environment.TickCount64;
+
+    internal Action<int> Sleep { get; set; } = Thread.Sleep;
+
+    internal long PlymouthWaitBudget { get; set; } = PlymouthExitBudget;
+
+    internal int PlymouthPollInterval { get; set; } = PlymouthExitPoll;
 
     internal bool AllowsDeviceGrant(int peerPid)
     {
@@ -120,6 +156,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         };
         guard.Start();
         QuitPlymouth();
+        WaitForPlymouthExit();
         if (!terminal.Reclaim())
         {
             Console.Error.WriteLine("greetingsd: the terminal could not be reclaimed after Plymouth.");
@@ -182,6 +219,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _sessionRunning = true;
         _adopted = null;
         Volatile.Write(ref _sessionUser, user);
+        ApplySessionAcls(user);
         var taken = _grants.TakeCard();
         if (taken is not null)
         {
@@ -211,35 +249,130 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     public void OnSessionEnded(int status)
     {
+        var started = Environment.TickCount64;
         Console.Error.WriteLine($"greetingsd: the session ended ({status}); the greeter returns.");
         _ = Interlocked.Exchange(ref _sessionStarted, 0);
-        WaitForSessionRecord();
+        RevokeSessionAcls();
         if (_sessionTerminal != _greeterTerminal)
         {
             _ = VtOwnership.TrySetConsoleMode(_options.SessionVtDevice, graphics: false);
-            ReclaimGraphics();
-            TakeMaster();
-            ResumeGreeter(waitForFrame: true);
-            _ = _terminal?.Activate(_greeterTerminal);
         }
-        else
+
+        ReclaimGraphics();
+        TakeMaster();
+        ShowCurtain();
+        var shuttingDown = false;
+        try
         {
-            ReclaimGraphics();
-            TakeMaster();
-            ResumeGreeter(waitForFrame: true);
+            shuttingDown = ShutdownPending();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"greetingsd: could not check the shutdown state ({exception.GetType().Name}).");
+        }
+
+        if (shuttingDown)
+        {
+            Console.Error.WriteLine("greetingsd: the system is shutting down; the greeter stays paused.");
+            _sessionRunning = false;
+            Volatile.Write(ref _sessionUser, null);
+            _adopted = null;
+            return;
+        }
+
+        WaitForSessionRecord();
+        StopGreeter(immediate: true, wait: false, keepAcls: true);
+        if (_sessionTerminal != _greeterTerminal)
+        {
+            _ = _terminal?.Activate(_greeterTerminal);
         }
 
         _sessionRunning = false;
         Volatile.Write(ref _sessionUser, null);
         _adopted = null;
+        StartGreeter();
+        Console.Error.WriteLine($"greetingsd: handover_ms total={Environment.TickCount64 - started}");
+    }
+
+    private void ShowCurtain()
+    {
+        SafeFileHandle? card;
+        lock (_gate)
+        {
+            card = _heldCard;
+        }
+
+        if (card is null)
+        {
+            return;
+        }
+
+        _curtain ??= new DrmCurtain();
+        if (!_curtain.Show((int)card.DangerousGetHandle()))
+        {
+            Console.Error.WriteLine("greetingsd: the handover background could not be shown.");
+        }
+    }
+
+    private void PrepareCardForGrant(int descriptor)
+    {
+        var curtain = new DrmCurtain();
+        if (!curtain.Prepare(descriptor))
+        {
+            curtain.Dispose();
+            Console.Error.WriteLine("greetingsd: the handover background could not be prepared.");
+            return;
+        }
+
+        lock (_gate)
+        {
+            _pendingCurtain?.Dispose();
+            _pendingCurtain = curtain;
+        }
+    }
+
+    private void ReleaseHeldCardForGrant()
+    {
+        SafeFileHandle? held;
+        DrmCurtain? curtain;
+        lock (_gate)
+        {
+            held = _heldCard;
+            _heldCard = null;
+            curtain = _curtain;
+            _curtain = null;
+        }
+
+        curtain?.Dispose();
+        if (held is null)
+        {
+            return;
+        }
+
+        var descriptor = (int)held.DangerousGetHandle();
+        _ = DrmControl.TryDropMaster(descriptor);
+        held.Dispose();
+        Console.Error.WriteLine("greetingsd: released the display card for the new greeter.");
+    }
+
+    private void ActivateCurtainForGrant(int descriptor)
+    {
+        DrmCurtain? curtain;
+        lock (_gate)
+        {
+            curtain = _pendingCurtain;
+            _pendingCurtain = null;
+            _curtain = curtain;
+        }
+
+        if (curtain is null || !curtain.Show(descriptor))
+        {
+            Console.Error.WriteLine("greetingsd: the handover background could not be shown.");
+        }
     }
 
     public void OnFramePresented()
     {
-        if (Volatile.Read(ref _disposed) == 0)
-        {
-            _framePresented.Set();
-        }
     }
 
     private void WaitForSessionRecord()
@@ -331,6 +464,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         _adopted = user;
         _sessionRunning = true;
         Volatile.Write(ref _sessionUser, user);
+        ApplySessionAcls(user);
         Console.Error.WriteLine($"greetingsd: the session of {user} is already running; the greeter waits.");
     }
 
@@ -440,17 +574,25 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    internal void ReleaseHeldCardForGreeter()
+    internal bool WaitForPlymouthExit()
     {
-        if (_heldCard is not { } held)
+        if (!PlymouthRunning())
         {
-            return;
+            return true;
         }
 
-        _heldCard = null;
-        _ = DrmControl.TryDropMaster((int)held.DangerousGetHandle());
-        held.Dispose();
-        Console.Error.WriteLine("greetingsd: released the held card for the new greeter.");
+        var deadline = Clock() + PlymouthWaitBudget;
+        while (Clock() < deadline)
+        {
+            Sleep(PlymouthPollInterval);
+            if (!PlymouthRunning())
+            {
+                return true;
+            }
+        }
+
+        Console.Error.WriteLine($"greetingsd: plymouthd did not exit within {PlymouthWaitBudget} ms; continuing the handoff.");
+        return false;
     }
 
     private void ReleaseHeldCard()
@@ -483,20 +625,21 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 _notifier.Watchdog();
             }
 
-            var active = _terminal?.ActiveTerminal() ?? -1;
-            if (active == _greeterTerminal && !_sessionRunning)
-            {
-                _terminal?.SetGraphics();
-                StartGreeter();
-            }
-            else if (active != _greeterTerminal && !_sessionRunning)
-            {
-                StopGreeter();
-                if (Environment.TickCount64 - _startedAt < ClaimWindow)
-                {
-                    ActivateGreeterTerminal();
-                }
-            }
+            CheckActiveTerminal();
+        }
+    }
+
+    internal void CheckActiveTerminal()
+    {
+        var active = _terminal?.ActiveTerminal() ?? -1;
+        if (active == _greeterTerminal && !_sessionRunning)
+        {
+            _terminal?.SetGraphics();
+            StartGreeter();
+        }
+        else if (active != _greeterTerminal && !_sessionRunning)
+        {
+            StopGreeter();
         }
     }
 
@@ -513,6 +656,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private void StartGreeter()
     {
+        GreeterStartRequests += 1;
         lock (_gate)
         {
             if (_greeter != 0 || _sessionRunning || !_listening || _stopping || Volatile.Read(ref _disposed) != 0)
@@ -552,15 +696,15 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 environment.Add($"XKB_DEFAULT_OPTIONS={keyboard.Options}");
             }
 
-            ReleaseHeldCardForGreeter();
-
             ApplyAcls();
-            var started = WorkerSpawn.Spawn(
-                "/proc/self/exe",
-                ["--greeter-launch", "greetings", _options.GreeterCommand, "--", "--devices", _options.SocketPath],
-                -1,
-                -1,
-                environment);
+            var started = SpawnGreeter is { } spawn
+                ? spawn()
+                : WorkerSpawn.Spawn(
+                    "/proc/self/exe",
+                    ["--greeter-launch", "greetings", _options.GreeterCommand, "--", "--devices", _options.SocketPath],
+                    -1,
+                    -1,
+                    environment);
             if (started.TryGetError(out var error))
             {
                 Console.Error.WriteLine($"greetingsd: the greeter was not started ({error.Code}: {error.Message}).");
@@ -580,29 +724,71 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private void ApplyAcls()
     {
-        if (_grants.Inputs.Count == 0)
+        if (_grants.Inputs.Count == 0 || _aclsApplied)
         {
             return;
         }
 
         var arguments = new List<string> { "-m", "u:greetings:r" };
         arguments.AddRange(_grants.Inputs);
-        if (WorkerSpawn.Run("/usr/bin/setfacl", arguments) != 0)
+        if (RunSetfacl(arguments) != 0)
         {
             Console.Error.WriteLine("greetingsd: the greeter has no access to the input devices; the keyboard will be dead.");
+            return;
         }
+
+        _aclsApplied = true;
     }
 
     private void RevokeAcls()
     {
-        if (_grants.Inputs.Count == 0)
+        if (_grants.Inputs.Count == 0 || !_aclsApplied)
         {
             return;
         }
 
         var arguments = new List<string> { "-x", "u:greetings" };
         arguments.AddRange(_grants.Inputs);
-        _ = WorkerSpawn.Run("/usr/bin/setfacl", arguments);
+        _ = RunSetfacl(arguments);
+        _aclsApplied = false;
+    }
+
+    private void ApplySessionAcls(string user)
+    {
+        if (_grants.Inputs.Count == 0 || string.IsNullOrWhiteSpace(user))
+        {
+            return;
+        }
+
+        if (string.Equals(_sessionAclUser, user, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RevokeSessionAcls();
+        var arguments = new List<string> { "-m", string.Concat("u:", user, ":r") };
+        arguments.AddRange(_grants.Inputs);
+        if (RunSetfacl(arguments) != 0)
+        {
+            Console.Error.WriteLine($"greetingsd: {user} has no access to the input devices; the session mouse and keyboard will not work.");
+            return;
+        }
+
+        _sessionAclUser = user;
+    }
+
+    private void RevokeSessionAcls()
+    {
+        var user = _sessionAclUser;
+        _sessionAclUser = null;
+        if (user is null || _grants.Inputs.Count == 0)
+        {
+            return;
+        }
+
+        var arguments = new List<string> { "-x", string.Concat("u:", user) };
+        arguments.AddRange(_grants.Inputs);
+        _ = RunSetfacl(arguments);
     }
 
     private void WatchGreeter(int process)
@@ -633,8 +819,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    private void StopGreeter()
+    private void StopGreeter(bool immediate = false, bool wait = true, bool keepAcls = false)
     {
+        GreeterStopRequests += 1;
         int process;
         lock (_gate)
         {
@@ -647,20 +834,45 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
             return;
         }
 
-        _ = NativeChild.Stop(process);
-        var deadline = Environment.TickCount64 + StopBudget;
-        while (Environment.TickCount64 < deadline && !NativeChild.TryWait(process, out _))
-        {
-            Thread.Sleep(50);
-        }
-
-        if (!NativeChild.TryWait(process, out _) && NativeChild.Exists(process))
+        if (immediate)
         {
             _ = NativeChild.Kill(process, KillSignal);
-            _ = NativeChild.Wait(process);
+            if (!wait)
+            {
+                if (!keepAcls)
+                {
+                    RevokeAcls();
+                }
+
+                return;
+            }
+
+            var deadline = Environment.TickCount64 + StopBudget;
+            while (Environment.TickCount64 < deadline && NativeChild.Exists(process) && !NativeChild.TryWait(process, out _))
+            {
+                Thread.Sleep(1);
+            }
+        }
+        else
+        {
+            _ = NativeChild.Stop(process);
+            var deadline = Environment.TickCount64 + StopBudget;
+            while (Environment.TickCount64 < deadline && !NativeChild.TryWait(process, out _))
+            {
+                Thread.Sleep(50);
+            }
+
+            if (!NativeChild.TryWait(process, out _) && NativeChild.Exists(process))
+            {
+                _ = NativeChild.Kill(process, KillSignal);
+                _ = NativeChild.Wait(process);
+            }
         }
 
-        RevokeAcls();
+        if (!keepAcls)
+        {
+            RevokeAcls();
+        }
     }
 
     private const int PauseBudget = 100;
@@ -689,28 +901,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
     }
 
-    private void ResumeGreeter(bool waitForFrame = false)
-    {
-        int process;
-        SafeFileHandle? card;
-        lock (_gate)
-        {
-            process = _greeter;
-            card = _heldCard;
-        }
-
-        if (process == 0)
-        {
-            return;
-        }
-
-        _framePresented.Reset();
-        var master = card is null || DrmControl.TrySetMaster((int)card.DangerousGetHandle());
-        var continued = NativeChild.Continue(process);
-        var presented = !waitForFrame || _framePresented.Wait(FrameBudget);
-        Console.Error.WriteLine($"greetingsd: resumed the greeter ({process}); master={master}; continued={continued}; first_frame={presented}.");
-    }
-
     private static int TerminalNumber(string device)
     {
         var index = device.LastIndexOf("tty", StringComparison.Ordinal);
@@ -725,7 +915,10 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         }
 
         StopGreeter();
+        _curtain?.Dispose();
+        _curtain = null;
+        _pendingCurtain?.Dispose();
+        _pendingCurtain = null;
         ReleaseHeldCard();
-        _framePresented.Dispose();
     }
 }

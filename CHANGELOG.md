@@ -8,6 +8,53 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### Added
+
+- The session environment carries the selected session's desktop name for
+  both Wayland and X11 sessions.
+
+### Fixed
+
+- The daemon no longer forces the greeter terminal back for the first 20
+  seconds after it starts, so switching to another tty takes effect and the
+  greeter returns when tty1 is selected again.
+- The greeter no longer writes hover and click debug lines to stderr or
+  enables duplicate Avalonia trace logging in its own builder.
+- The package installs a narrow D-Bus system policy that lets the root daemon
+  own `org.gnome.DisplayManager` and lets the session read the version property,
+  register its session or display and open the reauthentication channel, so the
+  lock screen authenticates instead of logging `the display-manager service is
+  unavailable`; if `gdm3` is installed its broader `gdm.conf` policy is
+  diverted for the installation and restored on removal.
+- X11 sessions get `GDK_BACKEND=x11` instead of a stale `wayland` value, while
+  Wayland sessions keep `GDK_BACKEND=wayland`.
+- After `plymouth quit --retain-splash` the daemon waits a bounded time for
+  plymouthd to exit and retries DRM master acquisition before the first greeter
+  grant, instead of failing once on a master still held by Plymouth; the normal
+  first-attempt path is unchanged.
+- The daemon starts the desktop session the greeter selected and passes its
+  environment, instead of always starting the fixed default session.
+- On shutdown or reboot the greeter stays paused under the graphics console
+  and the terminal is reclaimed before waiting for the logind record.
+- Returning from a session starts a fresh greeter instead of resuming the
+  paused one, so the sign-in screen is drawn reliably after Log out or Switch
+  user; stopping a paused greeter no longer waits for the kill timeout.
+- The daemon grants the active session user read access to the input devices
+  for the duration of the session and revokes it when the session ends, so a
+  normal account without the input group can use the mouse and keyboard in
+  the Foyer session.
+- The handover after a session shows a plain green background, prepares the
+  next green curtain on the new card before the old master is dropped, and
+  switches the master and curtain back within the same grant, so the text
+  console stays hidden; the new greeter opens a fresh DRM file (no stale
+  page-flip events or leftover GPU buffers across sessions). Each grant
+  releases the previous card; input access is kept across restarts and the old
+  paused greeter is discarded without waiting.
+- The greeter uses the embedded Inter font on the DRM path and reaches the
+  first frame faster after the handover.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
@@ -240,7 +287,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.1
 [0.2.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.0
 [0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
 [0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4

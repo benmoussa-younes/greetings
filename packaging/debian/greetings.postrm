@@ -5,6 +5,10 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if command -v dpkg-divert >/dev/null 2>&1; then
+        dpkg-divert --package greetings --remove --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf || true
+    fi
+
     if command -v systemctl >/dev/null 2>&1; then
         if [ -e /usr/lib/systemd/system/gdm3.service ]; then
             ln -sf /usr/lib/systemd/system/gdm3.service \

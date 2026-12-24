@@ -320,6 +320,7 @@ for relative in [
     "etc/benmoussa/greetings",
     "usr/share/benmoussa/greetings/presets",
     "usr/share/polkit-1/rules.d",
+    "usr/share/dbus-1/system.d",
     "usr/lib/systemd/system",
     "usr/share/lintian/overrides",
     "etc/pam.d",
@@ -358,6 +359,7 @@ for name in ["background.png", "logo.png", "workstation-logo.png"] {
 copy_file(source = repo / "packaging/systemd/greetingsd.service", destination = package_root / "usr/lib/systemd/system/greetingsd.service", label = "copy greetingsd.service")
 copy_file(source = repo / "packaging/systemd/greetings-console.service", destination = package_root / "usr/lib/systemd/system/greetings-console.service", label = "copy greetings-console.service")
 copy_file(source = repo / "packaging/polkit/50-greetings.rules", destination = package_root / "usr/share/polkit-1/rules.d/50-greetings.rules", label = "copy polkit rule")
+copy_file(source = repo / "packaging/dbus/org.gnome.DisplayManager.conf", destination = package_root / "usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf", label = "copy D-Bus system policy")
 copy_file(source = repo / "packaging/presets/workstation.json", destination = share_destination / "presets/workstation.json", label = "copy workstation preset")
 copy_file(source = repo / "packaging/presets/server.json", destination = share_destination / "presets/server.json", label = "copy server preset")
 copy_file(source = repo / "packaging/pam.d/greetings", destination = package_root / "etc/pam.d/greetings", label = "copy pam service")

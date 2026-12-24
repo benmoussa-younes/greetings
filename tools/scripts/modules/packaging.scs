@@ -118,6 +118,7 @@ function sources(base: path) -> list<string> {
         "packaging/presets/workstation.json",
         "packaging/presets/server.json",
         "packaging/polkit/50-greetings.rules",
+        "packaging/dbus/org.gnome.DisplayManager.conf",
     ] {
         if not repo.exists(base, surface) {
             problems.append("missing {surface}")
@@ -156,6 +157,7 @@ function sources(base: path) -> list<string> {
     for expected in [
         "adduser --system --group",
         "/var/lib/greetings/last-session",
+        "dpkg-divert --package greetings --add --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf",
         "disable gdm.service",
         "disable greetd.service",
         "enable greetingsd.service",
@@ -170,7 +172,11 @@ function sources(base: path) -> list<string> {
             problems.append("packaging/debian/greetings.postinst: `{forbidden}` would end the operator's session or remove the display manager")
         }
     }
-    for expected in ["gdm3.service", "display-manager.service"] {
+    for expected in [
+        "gdm3.service",
+        "display-manager.service",
+        "dpkg-divert --package greetings --remove --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf",
+    ] {
         if not postrm.contains(expected) {
             problems.append("packaging/debian/greetings.postrm: missing `{expected}`")
         }
@@ -243,6 +249,7 @@ function payload(base: path, deb: string) -> list<string> {
         "./usr/share/doc/greetings/Apache-2.0.txt",
         "./usr/share/doc/greetings/BSD-3-Clause.txt",
         "./usr/share/polkit-1/rules.d/50-greetings.rules",
+        "./usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf",
     ] {
         if not listing.contains(expected) {
             problems.append("{deb}: payload misses {expected}")
@@ -253,6 +260,15 @@ function payload(base: path, deb: string) -> list<string> {
     }
     if not listing.contains("lrwxrwxrwx root/root") {
         problems.append("{deb}: the command link is not a symbolic link")
+    }
+    let mutable policy_listing = ""
+    for line in listing.split("\n") {
+        if line.contains("./usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf") {
+            policy_listing = line.trim_whitespace()
+        }
+    }
+    if policy_listing != "" and not policy_listing.starts_with("-rw-r--r-- root/root") {
+        problems.append("{deb}: the D-Bus policy is not a root-owned 0644 file: {policy_listing}")
     }
 
     let control_directory = "{repo.temp_root()}/opencode/{base.base_name()}/deb-control"

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -11,6 +12,18 @@ namespace Greetings.Daemon;
 [SupportedOSPlatform("linux")]
 internal static class SessionWorker
 {
+    private const int MaxArguments = 32;
+
+    private const int MaxEnvironment = 64;
+
+    private const int MaxItemBytes = 4096;
+
+    private const int MaxLineCharacters = 65536;
+
+    private const string InvalidSelection = "the session choice could not be read";
+
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
     internal static int Run(string descriptor, string user, string command)
     {
         if (!int.TryParse(descriptor, out var descriptorNumber) || descriptorNumber < 3 || user.Length == 0 || command.Length == 0)
@@ -76,7 +89,12 @@ internal static class SessionWorker
 
             if (line.StartsWith("start ", StringComparison.Ordinal))
             {
-                var terminal = line["start ".Length..];
+                if (!TryDecodeStart(line, out var terminal, out var selectedCommand, out var selectedEnvironment))
+                {
+                    writer.WriteLine($"fail {Encode(InvalidSelection)}");
+                    continue;
+                }
+
                 if (authenticated is null)
                 {
                     writer.WriteLine("fail nothing-was-authenticated");
@@ -108,7 +126,10 @@ internal static class SessionWorker
                 }
 
                 CloseDescriptorAcrossExec();
-                var definition = SessionDefinition.For(new SessionRequest(account.Value, terminal, [], authenticated.Environment), command);
+                var effectiveCommand = selectedCommand.Count == 0 ? new[] { command } : selectedCommand;
+                var definition = SessionDefinition.For(
+                    new SessionRequest(account.Value, terminal, selectedEnvironment, authenticated.Environment),
+                    effectiveCommand);
                 var launched = SessionExecutor.Start(account.Value, definition);
                 if (launched.TryGetError(out var launchError))
                 {
@@ -140,6 +161,194 @@ internal static class SessionWorker
 
         authenticated?.Dispose();
         return 0;
+    }
+
+    internal static bool IsValidSelection(IReadOnlyList<string> command, IReadOnlyList<string> environment)
+    {
+        if (command.Count > MaxArguments || environment.Count > MaxEnvironment)
+        {
+            return false;
+        }
+
+        if (command.Count > 0 && string.IsNullOrWhiteSpace(command[0]))
+        {
+            return false;
+        }
+
+        foreach (var argument in command)
+        {
+            if (!IsValidItem(argument, allowEmpty: true))
+            {
+                return false;
+            }
+        }
+
+        foreach (var variable in environment)
+        {
+            if (!IsValidEnvironment(variable))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool TryEncodeStart(
+        string terminal,
+        IReadOnlyList<string> command,
+        IReadOnlyList<string> environment,
+        out string line)
+    {
+        line = string.Empty;
+        if (string.IsNullOrEmpty(terminal) ||
+            !IsValidItem(terminal, allowEmpty: false) ||
+            !IsValidSelection(command, environment))
+        {
+            return false;
+        }
+
+        var parts = new List<string>(4 + (command.Count * 2) + (environment.Count * 2))
+        {
+            "start",
+            Encode(terminal),
+            command.Count.ToString(CultureInfo.InvariantCulture),
+        };
+        foreach (var argument in command)
+        {
+            parts.Add(Encode(argument));
+        }
+
+        parts.Add(environment.Count.ToString(CultureInfo.InvariantCulture));
+        foreach (var variable in environment)
+        {
+            parts.Add(Encode(variable));
+        }
+
+        var candidate = string.Join(' ', parts);
+        if (candidate.Length > MaxLineCharacters)
+        {
+            return false;
+        }
+
+        line = candidate;
+        return true;
+    }
+
+    internal static bool TryDecodeStart(
+        string line,
+        out string terminal,
+        out IReadOnlyList<string> command,
+        out IReadOnlyList<string> environment)
+    {
+        terminal = string.Empty;
+        command = [];
+        environment = [];
+        if (line.Length > MaxLineCharacters || !line.StartsWith("start ", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var tokens = line.Split(' ');
+        if (tokens.Length < 4)
+        {
+            return false;
+        }
+
+        var index = 1;
+        if (!TryDecodeToken(tokens[index++], out terminal) ||
+            string.IsNullOrEmpty(terminal) ||
+            !IsValidItem(terminal, allowEmpty: false) ||
+            !TryReadCount(tokens[index++], MaxArguments, out var commandCount) ||
+            index + commandCount >= tokens.Length)
+        {
+            return false;
+        }
+
+        var arguments = new List<string>(commandCount);
+        for (var position = 0; position < commandCount; position++)
+        {
+            if (!TryDecodeToken(tokens[index++], out var argument) || !IsValidItem(argument, allowEmpty: true))
+            {
+                return false;
+            }
+
+            arguments.Add(argument);
+        }
+
+        if (!TryReadCount(tokens[index++], MaxEnvironment, out var environmentCount) ||
+            tokens.Length - index != environmentCount)
+        {
+            return false;
+        }
+
+        var variables = new List<string>(environmentCount);
+        for (var position = 0; position < environmentCount; position++)
+        {
+            if (!TryDecodeToken(tokens[index++], out var variable) || !IsValidEnvironment(variable))
+            {
+                return false;
+            }
+
+            variables.Add(variable);
+        }
+
+        if (!IsValidSelection(arguments, variables))
+        {
+            return false;
+        }
+
+        command = arguments;
+        environment = variables;
+        return true;
+    }
+
+    private static bool TryReadCount(string token, int maximum, out int count) =>
+        int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out count) &&
+        count >= 0 &&
+        count <= maximum;
+
+    private static bool TryDecodeToken(string token, out string value)
+    {
+        value = string.Empty;
+        if (token.Length == 0 || token.Length > MaxItemBytes * 2)
+        {
+            return false;
+        }
+
+        try
+        {
+            value = StrictUtf8.GetString(Convert.FromBase64String(token));
+            return true;
+        }
+        catch (Exception exception) when (exception is FormatException or DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsValidEnvironment(string variable)
+    {
+        var separator = variable.IndexOf('=', StringComparison.Ordinal);
+        return separator > 0 && IsValidItem(variable, allowEmpty: false);
+    }
+
+    private static bool IsValidItem(string value, bool allowEmpty)
+    {
+        if ((!allowEmpty && value.Length == 0) || value.Length > MaxItemBytes)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            if (character is '\0' or '\r' or '\n')
+            {
+                return false;
+            }
+        }
+
+        return StrictUtf8.GetByteCount(value) <= MaxItemBytes;
     }
 
     private static string Encode(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));

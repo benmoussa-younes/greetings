@@ -74,7 +74,7 @@ internal sealed class GreeterConnection(IWorkerSessionFactory factory, ISessionL
                 return;
             }
 
-            var started = worker.Start(terminal);
+            var started = worker.Start(terminal, session.StartCommand, session.StartEnvironment);
             if (started.TryGetError(out var launchError))
             {
                 Console.Error.WriteLine($"greetingsd: {launchError.Code}: {launchError.Message}");

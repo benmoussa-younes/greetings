@@ -7,7 +7,7 @@ host. Nothing is installed on the build host.
 
 ```sh
 ./packaging/build-deb.scs
-scp artifacts/greetings_0.2.0-1_amd64.deb <user>@<test-host>:
+scp artifacts/greetings_0.2.1-1_amd64.deb <user>@<test-host>:
 ```
 
 `tools/scripts/binaries/deploy.scs --host <test-host>` does both and prints the
@@ -18,7 +18,7 @@ commands to run; it never installs anything itself.
 On the test host, as root, never during a live session:
 
 ```sh
-sudo apt-get install --reinstall ./greetings_0.2.0-1_amd64.deb
+sudo apt-get install --reinstall ./greetings_0.2.1-1_amd64.deb
 sudo systemctl restart greetingsd
 ```
 
@@ -31,7 +31,8 @@ they are present. The package:
   and the `/usr/bin/greetings` link;
 - installs the default assets and `/etc/benmoussa/greetings/config.json`;
 - installs the PAM service `/etc/pam.d/greetings`, the polkit rule
-  `/usr/share/polkit-1/rules.d/50-greetings.rules` and the unit
+  `/usr/share/polkit-1/rules.d/50-greetings.rules`, the D-Bus system policy
+  `/usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf` and the unit
   `/usr/lib/systemd/system/greetingsd.service`;
 - disables `gdm.service`, enables `greetingsd.service` and points
   `display-manager.service` at it.
@@ -173,7 +174,7 @@ without removing the package, disable `greetingsd.service`, point
 ## Package files and layout
 
 The package installs one product: the `greetings` greeter, the `greetingsd`
-root daemon, the PAM service, the polkit rule and the systemd unit. `build-deb.scs`
+root daemon, the PAM service, the polkit rule, the D-Bus system policy and the systemd unit. `build-deb.scs`
 is the only builder: the package is assembled by hand, not by `dpkg-buildpackage`,
 so `debian/rules` would be a second, drifting path and is not shipped.
 
@@ -186,6 +187,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
 | `polkit/50-greetings.rules` | the two logind power actions for the `greetings` user only, nothing else |
+| `dbus/org.gnome.DisplayManager.conf` | the narrow system-bus policy: root may own `org.gnome.DisplayManager`; the session may only read the Manager properties, register its session or display and open the reauthentication channel; the package diverts `gdm3`'s broader `/usr/share/dbus-1/system.d/gdm.conf` while installed and restores it on removal |
 | `debian/control` | source and package metadata, dependencies and description |
 | `debian/greetings.postinst` | creates the `greetings` user and `/var/lib/greetings`, disables competing display-manager units when present, enables `greetingsd.service` and `greetings-console.service`, points `display-manager.service` at the daemon |
 | `debian/greetings.prerm` | on removal, stops `greetingsd.service` and disables `greetingsd.service` and `greetings-console.service` |
@@ -208,6 +210,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `/usr/lib/systemd/system/greetingsd.service` | the daemon unit owning tty1 |
 | `/usr/lib/systemd/system/greetings-console.service` | restores the text console at shutdown when Plymouth is absent |
 | `/usr/share/polkit-1/rules.d/50-greetings.rules` | logind power actions for the `greetings` user only |
+| `/usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf` | D-Bus system policy for the root daemon's `org.gnome.DisplayManager` name and the lock-screen calls |
 | `/var/lib/greetings/last-session/` | the session last used, per account |
 | `/usr/share/man/man1/greetings.1.gz` | the man page |
 | `/usr/share/doc/greetings/` | the notices, the licences, the changelog |

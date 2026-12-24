@@ -38,7 +38,38 @@ public sealed class GreeterConnectionTests
         Assert.Equal(1, lifecycle.Ended);
         Assert.Equal(("alice", "secret-value"), factory.Last!.Attempt);
         Assert.Equal("/dev/tty1", factory.Last!.Terminal);
+        Assert.Equal(["gnome-session"], factory.Last!.StartCommand);
+        Assert.Empty(factory.Last!.StartEnvironment);
         Assert.Equal(1, factory.Last!.PrepareCount);
+        await served.WaitAsync(TimeSpan.FromSeconds(5));
+        listener.Dispose();
+    }
+
+    [Fact]
+    public async Task The_selected_session_command_and_environment_reach_the_worker()
+    {
+        using var directory = new TemporaryDirectory();
+        var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
+        var factory = new FakeWorkerFactory();
+        var lifecycle = new FakeLifecycle();
+        var served = Task.Run(() => new GreeterConnection(factory, lifecycle, "/dev/tty1").Serve(server));
+
+        Send(client, GreetdProtocol.EncodeCreateSession("alice").Value);
+        _ = Receive(client);
+        Send(client, GreetdProtocol.EncodeAuthResponse("secret-value").Value);
+        _ = Receive(client);
+        Send(
+            client,
+            GreetdProtocol.EncodeStartSession(
+                ["/usr/local/bin/foyer-session"],
+                ["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"]).Value);
+        Assert.True(Receive(client).IsSuccess);
+        client.Dispose();
+        await factory.Last!.Started.WaitAsync(TimeSpan.FromSeconds(5));
+        await lifecycle.EndedSignal.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(["/usr/local/bin/foyer-session"], factory.Last!.StartCommand);
+        Assert.Equal(["XDG_CURRENT_DESKTOP=Foyer", "XDG_SESSION_TYPE=wayland"], factory.Last!.StartEnvironment);
         await served.WaitAsync(TimeSpan.FromSeconds(5));
         listener.Dispose();
     }
