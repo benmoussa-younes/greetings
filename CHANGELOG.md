@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
 ### Added
 
 - The session environment carries the selected session's desktop name for
@@ -285,7 +287,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.1
 [0.2.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.0
 [0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
 [0.1.4]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.4
