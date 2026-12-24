@@ -22,12 +22,23 @@ public function check(base: path, options: map<string, string>) -> list<string> 
         repo.tool_environment()) {
         problems.append(problem)
     }
+    for problem in repo.absent_problems(
+        base,
+        "the greeter writes pointer debug output",
+        ["greetings: hover ", "greetings: click at "],
+        ["src/Greetings.App"],
+        repo.tool_environment()) {
+        problems.append(problem)
+    }
 
     let program = repo.read_text(base, "src/Greetings.App/Program.cs")
     for expected in ["--devices", "--vt-mode", "--drm"] {
         if not program.contains(expected) {
             problems.append("src/Greetings.App/Program.cs: missing `{expected}`")
         }
+    }
+    if program.contains("LogToTrace") {
+        problems.append("src/Greetings.App/Program.cs: trace logging is enabled")
     }
 
     let console = repo.read_text(base, "src/Greetings.App/VtConsole.cs")

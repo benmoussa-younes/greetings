@@ -298,8 +298,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() =>
         CoreAppBuilder.Configure<App>(ApplicationId)
-            .With(WaylandOptions())
-            .LogToTrace();
+            .With(WaylandOptions());
 
     internal static void PrintUsage()
     {

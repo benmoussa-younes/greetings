@@ -15,6 +15,8 @@ and this project adheres to
 
 ### Fixed
 
+- The greeter no longer writes hover and click debug lines to stderr or
+  enables duplicate Avalonia trace logging in its own builder.
 - The package installs a narrow D-Bus system policy that lets the root daemon
   own `org.gnome.DisplayManager` and lets the session read the version property,
   register its session or display and open the reauthentication channel, so the
