@@ -2,5 +2,6 @@ greetings: embedded-library freetype [usr/lib/greetings/libSkiaSharp.so]
 greetings: embedded-library libjpeg [usr/lib/greetings/libSkiaSharp.so]
 greetings: embedded-library libpng [usr/lib/greetings/libSkiaSharp.so]
 greetings: maintainer-script-calls-systemctl *
+greetings: diversion-for-unknown-file usr/share/dbus-1/system.d/gdm.conf [*]
 # greetings-console runs before shutdown.target to hand tty1 back to the text console.
 greetings: systemd-service-file-refers-to-unusual-wantedby-target shutdown.target [usr/lib/systemd/system/greetings-console.service]
