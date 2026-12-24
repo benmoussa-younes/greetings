@@ -187,7 +187,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
 | `polkit/50-greetings.rules` | the two logind power actions for the `greetings` user only, nothing else |
-| `dbus/org.gnome.DisplayManager.conf` | the narrow system-bus policy: root may own `org.gnome.DisplayManager`; the lock screen may only read the Manager properties and open the reauthentication channel |
+| `dbus/org.gnome.DisplayManager.conf` | the narrow system-bus policy: root may own `org.gnome.DisplayManager`; the session may only read the Manager properties, register its session or display and open the reauthentication channel |
 | `debian/control` | source and package metadata, dependencies and description |
 | `debian/greetings.postinst` | creates the `greetings` user and `/var/lib/greetings`, disables competing display-manager units when present, enables `greetingsd.service` and `greetings-console.service`, points `display-manager.service` at the daemon |
 | `debian/greetings.prerm` | on removal, stops `greetingsd.service` and disables `greetingsd.service` and `greetings-console.service` |
