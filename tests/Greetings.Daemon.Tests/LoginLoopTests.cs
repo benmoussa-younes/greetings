@@ -21,7 +21,7 @@ public sealed class LoginLoopTests
         await File.WriteAllTextAsync(input, "keyboard");
         await File.WriteAllTextAsync(vt, "tty");
 
-        var grants = new DeviceGrantService(card, [input], vt);
+        var grants = new DeviceGrantService(card, [input], vt) { SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
         Assert.True(grants.TrySend(server));
         var (descriptors, _) = UnixFdPassing.Receive(client, 256);
@@ -203,7 +203,7 @@ public sealed class LoginLoopTests
         await File.WriteAllTextAsync(input, "keyboard");
         await File.WriteAllTextAsync(vt, "tty");
 
-        var grants = new DeviceGrantService(card, [input], vt);
+        var grants = new DeviceGrantService(card, [input], vt) { SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
         Assert.True(grants.TrySend(server));
         var options = new DaemonOptions
@@ -240,7 +240,7 @@ public sealed class LoginLoopTests
         await File.WriteAllTextAsync(input, "keyboard");
         await File.WriteAllTextAsync(vt, "tty");
 
-        var grants = new DeviceGrantService(card, [input], vt);
+        var grants = new DeviceGrantService(card, [input], vt) { SetMaster = _ => true };
         var released = 0;
         grants.BeforeGrant = () => released++;
         var (client, server, listener) = SocketPair.Create(directory.File("first.sock"));
@@ -406,6 +406,64 @@ public sealed class LoginLoopTests
 
         var grant = Assert.Single(calls);
         Assert.Equal("u:nassima:r", grant[1]);
+    }
+
+    [Fact]
+    public void The_plymouth_wait_returns_immediately_when_plymouthd_is_gone()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        var sleeps = 0;
+        loop.PlymouthRunning = static () => false;
+        loop.Sleep = _ => sleeps += 1;
+
+        Assert.True(loop.WaitForPlymouthExit());
+        Assert.Equal(0, sleeps);
+    }
+
+    [Fact]
+    public void The_plymouth_wait_returns_as_soon_as_plymouthd_exits()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        var checks = 0;
+        var sleeps = 0;
+        var now = 0L;
+        loop.PlymouthRunning = () => ++checks <= 2;
+        loop.Clock = () => now;
+        loop.Sleep = milliseconds =>
+        {
+            sleeps += 1;
+            now += milliseconds;
+        };
+        loop.PlymouthWaitBudget = 100;
+        loop.PlymouthPollInterval = 10;
+
+        Assert.True(loop.WaitForPlymouthExit());
+        Assert.Equal(2, sleeps);
+        Assert.Equal(20, now);
+    }
+
+    [Fact]
+    public void The_plymouth_wait_is_bounded()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out _);
+        var sleeps = 0;
+        var now = 0L;
+        loop.PlymouthRunning = static () => true;
+        loop.Clock = () => now;
+        loop.Sleep = milliseconds =>
+        {
+            sleeps += 1;
+            now += milliseconds;
+        };
+        loop.PlymouthWaitBudget = 100;
+        loop.PlymouthPollInterval = 10;
+
+        Assert.False(loop.WaitForPlymouthExit());
+        Assert.Equal(10, sleeps);
+        Assert.Equal(100, now);
     }
 
     private static LoginLoop NewLoop(TemporaryDirectory directory, out FakeOwnership ownership)

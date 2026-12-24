@@ -12,11 +12,25 @@ namespace Greetings.Daemon;
 [SupportedOSPlatform("linux")]
 internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> inputPaths, string vtPath)
 {
+    private const long MasterRetryBudget = 1000;
+
+    private const int MasterRetryInterval = 25;
+
     private readonly object _gate = new object();
 
     private SafeFileHandle? _card;
 
     internal IReadOnlyList<string> Inputs => inputPaths;
+
+    internal Func<int, bool> SetMaster { get; set; } = DrmControl.TrySetMaster;
+
+    internal Func<long> Clock { get; set; } = static () => Environment.TickCount64;
+
+    internal Action<int> Sleep { get; set; } = Thread.Sleep;
+
+    internal long MasterWaitBudget { get; set; } = MasterRetryBudget;
+
+    internal int MasterPollInterval { get; set; } = MasterRetryInterval;
 
     internal Func<int, bool>? GrantGate { get; set; }
 
@@ -61,7 +75,7 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
                 var descriptor = (int)card.DangerousGetHandle();
                 PrepareCard?.Invoke(descriptor);
                 BeforeGrant?.Invoke();
-                if (!DrmControl.TrySetMaster(descriptor))
+                if (!AcquireMaster(descriptor))
                 {
                     Console.Error.WriteLine($"greetingsd: {cardPath} is held by another master; the greeter will not draw.");
                 }
@@ -94,5 +108,25 @@ internal sealed class DeviceGrantService(string cardPath, IReadOnlyList<string> 
                 }
             }
         }
+    }
+
+    private bool AcquireMaster(int descriptor)
+    {
+        if (SetMaster(descriptor))
+        {
+            return true;
+        }
+
+        var deadline = Clock() + MasterWaitBudget;
+        while (Clock() < deadline)
+        {
+            Sleep(MasterPollInterval);
+            if (SetMaster(descriptor))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -57,6 +57,12 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private const int ConsoleClearInterval = 100;
 
+    private const long PlymouthExitBudget = 1000;
+
+    private const int PlymouthExitPoll = 20;
+
+    private const string PlymouthPidPath = "/run/plymouth/pid";
+
     private long _lastConsoleClear;
     private IVtOwnership? _terminal;
     private int _greeter;
@@ -91,6 +97,16 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     internal Func<IReadOnlyList<string>, int> RunSetfacl { get; set; } =
         static arguments => WorkerSpawn.Run("/usr/bin/setfacl", arguments);
+
+    internal Func<bool> PlymouthRunning { get; set; } = static () => File.Exists(PlymouthPidPath);
+
+    internal Func<long> Clock { get; set; } = static () => Environment.TickCount64;
+
+    internal Action<int> Sleep { get; set; } = Thread.Sleep;
+
+    internal long PlymouthWaitBudget { get; set; } = PlymouthExitBudget;
+
+    internal int PlymouthPollInterval { get; set; } = PlymouthExitPoll;
 
     internal bool AllowsDeviceGrant(int peerPid)
     {
@@ -129,6 +145,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         };
         guard.Start();
         QuitPlymouth();
+        WaitForPlymouthExit();
         if (!terminal.Reclaim())
         {
             Console.Error.WriteLine("greetingsd: the terminal could not be reclaimed after Plymouth.");
@@ -544,6 +561,27 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         {
             _ = WorkerSpawn.Run("/usr/bin/plymouth", ["quit", "--retain-splash"]);
         }
+    }
+
+    internal bool WaitForPlymouthExit()
+    {
+        if (!PlymouthRunning())
+        {
+            return true;
+        }
+
+        var deadline = Clock() + PlymouthWaitBudget;
+        while (Clock() < deadline)
+        {
+            Sleep(PlymouthPollInterval);
+            if (!PlymouthRunning())
+            {
+                return true;
+            }
+        }
+
+        Console.Error.WriteLine($"greetingsd: plymouthd did not exit within {PlymouthWaitBudget} ms; continuing the handoff.");
+        return false;
     }
 
     internal void ReleaseHeldCardForGreeter()
