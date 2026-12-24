@@ -63,6 +63,11 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     private long _lastConsoleClear;
     private IVtOwnership? _terminal;
     private int _greeter;
+
+    internal int GreeterStartRequests { get; private set; }
+
+    internal int GreeterStopRequests { get; private set; }
+
     private bool _aclsApplied;
     private string? _sessionAclUser;
     private volatile bool _sessionRunning;
@@ -655,6 +660,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private void StartGreeter()
     {
+        GreeterStartRequests += 1;
         lock (_gate)
         {
             if (_greeter != 0 || _sessionRunning || !_listening || _stopping || Volatile.Read(ref _disposed) != 0)
@@ -822,6 +828,7 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private void StopGreeter(bool immediate = false, bool wait = true, bool keepAcls = false)
     {
+        GreeterStopRequests += 1;
         int process;
         lock (_gate)
         {

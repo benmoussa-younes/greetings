@@ -409,7 +409,7 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
-    public void Switching_away_from_the_greeter_terminal_is_not_reverted()
+    public void Switching_away_from_the_greeter_terminal_stops_it_and_does_not_revert()
     {
         using var directory = new TemporaryDirectory();
         using var loop = NewLoop(directory, out var ownership);
@@ -417,6 +417,16 @@ public sealed class LoginLoopTests
 
         loop.CheckActiveTerminal();
 
+        Assert.Equal(1, loop.GreeterStopRequests);
+        Assert.Equal(0, loop.GreeterStartRequests);
+        Assert.Equal(0, ownership.Activates);
+
+        ownership.Active = 1;
+        var graphics = ownership.GraphicsCalls;
+        loop.CheckActiveTerminal();
+
+        Assert.Equal(1, loop.GreeterStartRequests);
+        Assert.True(ownership.GraphicsCalls > graphics);
         Assert.Equal(0, ownership.Activates);
     }
 
