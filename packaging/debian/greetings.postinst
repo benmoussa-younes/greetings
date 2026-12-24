@@ -40,6 +40,10 @@ if [ "$1" = "configure" ]; then
         done
     fi
 
+    if command -v dpkg-divert >/dev/null 2>&1; then
+        dpkg-divert --package greetings --add --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf || true
+    fi
+
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --system daemon-reload || true
         if systemctl cat gdm.service >/dev/null 2>&1; then

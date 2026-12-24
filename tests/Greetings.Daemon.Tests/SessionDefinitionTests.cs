@@ -27,6 +27,7 @@ public sealed class SessionDefinitionTests
         var definition = SessionDefinition.For(new SessionRequest(Alice, "/dev/tty8", [], []), "/usr/bin/gnome-session");
 
         Assert.Contains("XDG_SESSION_TYPE=wayland", definition.Environment);
+        Assert.Contains("GDK_BACKEND=wayland", definition.Environment);
         Assert.Contains("XDG_SESSION_CLASS=user", definition.Environment);
         Assert.Contains("XDG_CURRENT_DESKTOP=GNOME", definition.Environment);
         Assert.Contains("XDG_VTNR=8", definition.Environment);
@@ -69,6 +70,8 @@ public sealed class SessionDefinitionTests
 
         Assert.Contains("XDG_SESSION_TYPE=x11", definition.Environment);
         Assert.DoesNotContain("XDG_SESSION_TYPE=wayland", definition.Environment);
+        Assert.Contains("GDK_BACKEND=x11", definition.Environment);
+        Assert.DoesNotContain("GDK_BACKEND=wayland", definition.Environment);
         Assert.Contains("EXTRA=1", definition.Environment);
     }
 

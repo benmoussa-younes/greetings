@@ -157,6 +157,7 @@ function sources(base: path) -> list<string> {
     for expected in [
         "adduser --system --group",
         "/var/lib/greetings/last-session",
+        "dpkg-divert --package greetings --add --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf",
         "disable gdm.service",
         "disable greetd.service",
         "enable greetingsd.service",
@@ -171,7 +172,11 @@ function sources(base: path) -> list<string> {
             problems.append("packaging/debian/greetings.postinst: `{forbidden}` would end the operator's session or remove the display manager")
         }
     }
-    for expected in ["gdm3.service", "display-manager.service"] {
+    for expected in [
+        "gdm3.service",
+        "display-manager.service",
+        "dpkg-divert --package greetings --remove --rename --divert /usr/share/dbus-1/system.d/gdm.conf.greetings /usr/share/dbus-1/system.d/gdm.conf",
+    ] {
         if not postrm.contains(expected) {
             problems.append("packaging/debian/greetings.postrm: missing `{expected}`")
         }

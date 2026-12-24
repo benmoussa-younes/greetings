@@ -193,7 +193,7 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
-    public async Task A_new_greeter_releases_the_card_held_from_the_previous_session()
+    public async Task A_new_greeter_grant_releases_the_card_held_from_the_previous_session()
     {
         using var directory = new TemporaryDirectory();
         var card = directory.File("card0");
@@ -206,6 +206,16 @@ public sealed class LoginLoopTests
         var grants = new DeviceGrantService(card, [input], vt) { SetMaster = _ => true };
         var (client, server, listener) = SocketPair.Create(directory.File("pair.sock"));
         Assert.True(grants.TrySend(server));
+        var (descriptors, _) = UnixFdPassing.Receive(client, 256);
+        foreach (var descriptor in descriptors)
+        {
+            new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
+        }
+
+        client.Dispose();
+        server.Dispose();
+        listener.Dispose();
+
         var options = new DaemonOptions
         {
             Command = DaemonCommand.Run,
@@ -221,12 +231,20 @@ public sealed class LoginLoopTests
         Assert.True(loop.OnSessionStarting("tester"));
         Assert.Equal(1, OpenCount(card));
 
-        loop.ReleaseHeldCardForGreeter();
+        var (secondClient, secondServer, secondListener) = SocketPair.Create(directory.File("second.sock"));
+        Assert.True(grants.TrySend(secondServer));
+        var (secondDescriptors, _) = UnixFdPassing.Receive(secondClient, 256);
+        foreach (var descriptor in secondDescriptors)
+        {
+            new SafeFileHandle((nint)descriptor, ownsHandle: true).Dispose();
+        }
 
+        Assert.Equal(1, OpenCount(card));
+        grants.TakeCard()?.Dispose();
         Assert.Equal(0, OpenCount(card));
-        client.Dispose();
-        server.Dispose();
-        listener.Dispose();
+        secondClient.Dispose();
+        secondServer.Dispose();
+        secondListener.Dispose();
     }
 
     [Fact]
@@ -413,20 +431,39 @@ public sealed class LoginLoopTests
     {
         using var directory = new TemporaryDirectory();
         using var loop = NewLoop(directory, out var ownership);
-        ownership.Active = 2;
+        var spawned = new List<int>();
+        loop.Listening = true;
+        loop.SpawnGreeter = () =>
+        {
+            var result = WorkerSpawn.Spawn("/bin/sleep", ["30"], -1, -1, []);
+            if (!result.TryGetError(out _))
+            {
+                spawned.Add(result.Value);
+            }
 
+            return result;
+        };
+        ownership.Active = 1;
+        loop.CheckActiveTerminal();
+
+        Assert.Single(spawned);
+        var first = spawned[0];
+        Assert.True(NativeChild.Exists(first));
+        Assert.Equal(1, loop.GreeterStartRequests);
+
+        ownership.Active = 2;
         loop.CheckActiveTerminal();
 
         Assert.Equal(1, loop.GreeterStopRequests);
-        Assert.Equal(0, loop.GreeterStartRequests);
+        Assert.False(NativeChild.Exists(first));
         Assert.Equal(0, ownership.Activates);
 
         ownership.Active = 1;
-        var graphics = ownership.GraphicsCalls;
         loop.CheckActiveTerminal();
 
-        Assert.Equal(1, loop.GreeterStartRequests);
-        Assert.True(ownership.GraphicsCalls > graphics);
+        Assert.Equal(2, spawned.Count);
+        Assert.NotEqual(first, spawned[1]);
+        Assert.True(NativeChild.Exists(spawned[1]));
         Assert.Equal(0, ownership.Activates);
     }
 

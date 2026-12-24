@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.Versioning;
+using Core.Results;
 using Greetings.Core.Adapters;
 using Microsoft.Win32.SafeHandles;
 
@@ -67,6 +68,14 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     internal int GreeterStartRequests { get; private set; }
 
     internal int GreeterStopRequests { get; private set; }
+
+    internal bool Listening
+    {
+        get => _listening;
+        set => _listening = value;
+    }
+
+    internal Func<Result<int>>? SpawnGreeter { get; set; }
 
     private bool _aclsApplied;
     private string? _sessionAclUser;
@@ -586,19 +595,6 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         return false;
     }
 
-    internal void ReleaseHeldCardForGreeter()
-    {
-        if (_heldCard is not { } held)
-        {
-            return;
-        }
-
-        _heldCard = null;
-        _ = DrmControl.TryDropMaster((int)held.DangerousGetHandle());
-        held.Dispose();
-        Console.Error.WriteLine("greetingsd: released the held card for the new greeter.");
-    }
-
     private void ReleaseHeldCard()
     {
         SafeFileHandle? card;
@@ -700,18 +696,15 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
                 environment.Add($"XKB_DEFAULT_OPTIONS={keyboard.Options}");
             }
 
-            if (_heldCard is null)
-            {
-                ReleaseHeldCardForGreeter();
-            }
-
             ApplyAcls();
-            var started = WorkerSpawn.Spawn(
-                "/proc/self/exe",
-                ["--greeter-launch", "greetings", _options.GreeterCommand, "--", "--devices", _options.SocketPath],
-                -1,
-                -1,
-                environment);
+            var started = SpawnGreeter is { } spawn
+                ? spawn()
+                : WorkerSpawn.Spawn(
+                    "/proc/self/exe",
+                    ["--greeter-launch", "greetings", _options.GreeterCommand, "--", "--devices", _options.SocketPath],
+                    -1,
+                    -1,
+                    environment);
             if (started.TryGetError(out var error))
             {
                 Console.Error.WriteLine($"greetingsd: the greeter was not started ({error.Code}: {error.Message}).");

@@ -24,7 +24,10 @@ and this project adheres to
   own `org.gnome.DisplayManager` and lets the session read the version property,
   register its session or display and open the reauthentication channel, so the
   lock screen authenticates instead of logging `the display-manager service is
-  unavailable`.
+  unavailable`; if `gdm3` is installed its broader `gdm.conf` policy is
+  diverted for the installation and restored on removal.
+- X11 sessions get `GDK_BACKEND=x11` instead of a stale `wayland` value, while
+  Wayland sessions keep `GDK_BACKEND=wayland`.
 - After `plymouth quit --retain-splash` the daemon waits a bounded time for
   plymouthd to exit and retries DRM master acquisition before the first greeter
   grant, instead of failing once on a master still held by Plymouth; the normal

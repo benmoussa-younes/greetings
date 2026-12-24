@@ -202,9 +202,15 @@ internal sealed unsafe class DrmCurtain : IDisposable
             var created = false;
             try
             {
-                if (DrmMapDumbBuffer(descriptor, handle, out var offset) != 0 ||
-                    (mapped = Mmap(0, size, ProtRead | ProtWrite, MapShared, descriptor, (long)offset)) == -1)
+                if (DrmMapDumbBuffer(descriptor, handle, out var offset) != 0)
                 {
+                    return false;
+                }
+
+                mapped = Mmap(0, size, ProtRead | ProtWrite, MapShared, descriptor, (long)offset);
+                if (mapped == -1)
+                {
+                    mapped = 0;
                     return false;
                 }
 
