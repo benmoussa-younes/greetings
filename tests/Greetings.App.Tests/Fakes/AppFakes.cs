@@ -65,32 +65,72 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
     internal CoreError? Failure { get; set; }
 
+    internal TaskCompletionSource? Hold { get; set; }
+
+    internal int InFlight { get; private set; }
+
+    internal int MaxInFlight { get; private set; }
+
     public ValueTask<Result<QuickStatus>> ReadAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(Result<QuickStatus>.Success(Status));
 
-    public ValueTask<Result<QuickStatus>> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
+    public async ValueTask<Result<QuickStatus>> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
     {
-        if (Failure is { } failure)
+        Enter();
+        try
         {
-            return ValueTask.FromResult(Result<QuickStatus>.Failure(failure));
-        }
+            if (Hold is { } hold)
+            {
+                await hold.Task.ConfigureAwait(false);
+            }
 
-        BrightnessSets.Add(percent);
-        Status = Status with { BrightnessPercent = Math.Clamp(percent, 0, 100) };
-        return ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+            if (Failure is { } failure)
+            {
+                return Result<QuickStatus>.Failure(failure);
+            }
+
+            BrightnessSets.Add(percent);
+            Status = Status with { BrightnessPercent = Math.Clamp(percent, 0, 100) };
+            return Result<QuickStatus>.Success(Status);
+        }
+        finally
+        {
+            Leave();
+        }
     }
 
-    public ValueTask<Result<QuickStatus>> SetAudioAsync(int percent, CancellationToken cancellationToken = default)
+    public async ValueTask<Result<QuickStatus>> SetAudioAsync(int percent, CancellationToken cancellationToken = default)
     {
-        if (Failure is { } failure)
+        Enter();
+        try
         {
-            return ValueTask.FromResult(Result<QuickStatus>.Failure(failure));
-        }
+            if (Hold is { } hold)
+            {
+                await hold.Task.ConfigureAwait(false);
+            }
 
-        AudioSets.Add(percent);
-        Status = Status with { AudioPercent = Math.Clamp(percent, 0, 100) };
-        return ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+            if (Failure is { } failure)
+            {
+                return Result<QuickStatus>.Failure(failure);
+            }
+
+            AudioSets.Add(percent);
+            Status = Status with { AudioPercent = Math.Clamp(percent, 0, 100) };
+            return Result<QuickStatus>.Success(Status);
+        }
+        finally
+        {
+            Leave();
+        }
     }
+
+    private void Enter()
+    {
+        InFlight += 1;
+        MaxInFlight = Math.Max(MaxInFlight, InFlight);
+    }
+
+    private void Leave() => InFlight -= 1;
 }
 
 internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkStatusReader

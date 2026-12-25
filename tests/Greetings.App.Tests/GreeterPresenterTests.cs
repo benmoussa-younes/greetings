@@ -581,6 +581,31 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task Rapid_slider_changes_coalesce_to_one_in_flight_request()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(0, 0)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(1);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        for (var value = 2; value <= 50; value++)
+        {
+            harness.View.ChangeBrightness(value);
+        }
+
+        await Task.Delay(100);
+        Assert.Equal(1, controls.MaxInFlight);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 50);
+
+        Assert.Equal(1, controls.MaxInFlight);
+        Assert.True(controls.BrightnessSets.Count <= 2, $"the drag sent {controls.BrightnessSets.Count} requests");
+        Assert.Equal(50, controls.BrightnessSets[^1]);
+    }
+
+    [Fact]
     public async Task A_failed_quick_control_shows_the_banner()
     {
         var controls = new FakeQuickControl(new QuickStatus(50, 30))

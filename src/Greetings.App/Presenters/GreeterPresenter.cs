@@ -66,6 +66,14 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private int _loaded;
 
+    private readonly object _levelGate = new();
+
+    private int? _pendingBrightness;
+
+    private int? _pendingAudio;
+
+    private bool _levelPumpRunning;
+
     public GreeterPresenter(IGreeterView view, GreeterPresenterOptions options)
         : base(view)
     {
@@ -496,7 +504,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             return;
         }
 
-        Dispatch(() => SetLevelAsync(percent, brightness: true));
+        QueueLevel(percent, brightness: true);
     }
 
     private void OnAudioChanged(int percent)
@@ -506,15 +514,82 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             return;
         }
 
-        Dispatch(() => SetLevelAsync(percent, brightness: false));
+        QueueLevel(percent, brightness: false);
     }
 
-    private async Task SetLevelAsync(int percent, bool brightness)
+    private void QueueLevel(int percent, bool brightness)
     {
         var clamped = Math.Clamp(percent, 0, 100);
+        lock (_levelGate)
+        {
+            if (brightness)
+            {
+                _pendingBrightness = clamped;
+            }
+            else
+            {
+                _pendingAudio = clamped;
+            }
+
+            if (_levelPumpRunning)
+            {
+                return;
+            }
+
+            _levelPumpRunning = true;
+        }
+
+        Dispatch(PumpLevelsAsync);
+    }
+
+    private async Task PumpLevelsAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                int? brightness;
+                int? audio;
+                lock (_levelGate)
+                {
+                    brightness = _pendingBrightness;
+                    audio = _pendingAudio;
+                    _pendingBrightness = null;
+                    _pendingAudio = null;
+                    if (brightness is null && audio is null)
+                    {
+                        _levelPumpRunning = false;
+                        return;
+                    }
+                }
+
+                if (brightness is int brightnessValue)
+                {
+                    await ApplyLevelAsync(brightnessValue, brightness: true).ConfigureAwait(true);
+                }
+
+                if (audio is int audioValue)
+                {
+                    await ApplyLevelAsync(audioValue, brightness: false).ConfigureAwait(true);
+                }
+            }
+        }
+        catch
+        {
+            lock (_levelGate)
+            {
+                _levelPumpRunning = false;
+            }
+
+            throw;
+        }
+    }
+
+    private async Task ApplyLevelAsync(int percent, bool brightness)
+    {
         var outcome = brightness
-            ? await _options.Controls.SetBrightnessAsync(clamped, _lifetime.Token).ConfigureAwait(true)
-            : await _options.Controls.SetAudioAsync(clamped, _lifetime.Token).ConfigureAwait(true);
+            ? await _options.Controls.SetBrightnessAsync(percent, _lifetime.Token).ConfigureAwait(true)
+            : await _options.Controls.SetAudioAsync(percent, _lifetime.Token).ConfigureAwait(true);
         if (outcome.TryGetError(out var error))
         {
             ShowQuickControlError(error);
