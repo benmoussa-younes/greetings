@@ -1,3 +1,23 @@
+greetings (0.3.0-1) unstable; urgency=medium
+
+  * Refresh the login screen: multi-account avatar rail, selected identity
+    header, session chip with a vertical popover and session alias dedup.
+  * Replace the top-right status text with status glyphs for network,
+    brightness, audio, battery and power; add battery, network and quick
+    control hover readouts.
+  * Add daemon-mediated brightness and audio quick controls with slider
+    click/drag and keyboard support; clamp brightness to 5-100%.
+  * Update the network glyph on NetworkManager connection events and show the
+    connected SSID or Ethernet interface name on hover.
+  * Make Restart and Shut down rows glyph+text; execute power actions without
+    confirmation unless another user session is connected.
+  * Answer GDM's LocalDisplayFactory transient-display call with a clear
+    unsupported error instead of a D-Bus policy denial.
+  * Reduce idle console guard polling for lower idle CPU use and expand the
+    unit test suite.
+
+ -- Younes Benmoussa <younes.benmoussa@bit-crafts.com>  Fri, 25 Dec 2026 12:00:00 +0000
+
 greetings (0.2.1-1) unstable; urgency=medium
 
   * Ship a narrow D-Bus policy for org.gnome.DisplayManager owned by

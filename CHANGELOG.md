@@ -8,6 +8,48 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- The login screen shows an avatar rail when more than one account exists,
+  keeps the selected identity in the card and presents desktop sessions as a
+  chip with a vertical popover grouped by session kind; aliased session files
+  with the same command and desktop name collapse to the shorter name.
+- The top-right status stack replaces the load, memory and uptime text with
+  network, brightness, audio, battery and power glyphs; battery, network and
+  quick-control glyphs show their current value on hover.
+- The network glyph follows NetworkManager connection events and shows the
+  connected SSID for Wi-Fi or the interface name for Ethernet on hover.
+- Brightness and audio popovers adjust from a click, a drag or the arrow keys;
+  the daemon serves them through a restricted control socket backed by the
+  sysfs backlight and the ALSA master playback volume, and brightness is
+  clamped to 5-100 % so the display cannot go black.
+- Power popover rows show a glyph with text and perform Restart or Shut down
+  without confirmation unless another user session is connected; when one is
+  connected the confirmation names that condition and defaults to Cancel.
+- The daemon answers GDM's LocalDisplayFactory transient-display call with a
+  clear unsupported error instead of a D-Bus policy denial.
+
+### Changed
+
+- The status stack is now the only pre-login status surface; the old
+  load/memory/uptime line and bottom-right power buttons are removed.
+- The daemon checks the console guard less often while idle, reducing idle CPU
+  use while keeping the text-mode recovery path immediate.
+- Brightness and audio changes are serialized and coalesced so rapid slider
+  drags do not flood the control service.
+
+### Fixed
+
+- Duplicate GNOME Wayland entries in the session picker collapse to one
+  canonical entry, and labels no longer repeat the session kind.
+- Unknown user or session selections fall back to the first available entry,
+  and virtual network interfaces without a physical device are ignored.
+- GNOME lock-screen "Other User" calls now receive an explicit unsupported
+  response from the display-manager service while session-preserving switch
+  user still needs a second virtual terminal.
+
 ## [0.2.1] - 2026-12-24
 
 ### Added
@@ -287,7 +329,8 @@ and this project adheres to
 - The polkit rule grants the `greetings` user only the two logind power actions
   and nothing else.
 
-[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/greetings/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.3.0
 [0.2.1]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.1
 [0.2.0]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.2.0
 [0.1.5]: https://github.com/benmoussa-younes/greetings/releases/tag/v0.1.5
