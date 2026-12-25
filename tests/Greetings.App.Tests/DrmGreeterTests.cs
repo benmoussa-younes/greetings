@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using Greetings.App.Input;
 using Greetings.App.Views;
 
 namespace Greetings.App.Tests;
@@ -169,6 +170,22 @@ public sealed class DrmGreeterTests
 
                 Assert.False(greeter.View.FindControl<Border>("PowerPopover")!.IsVisible);
                 Assert.True(password.IsFocused);
+
+                greeter.View.FocusPassword();
+                greeter.View.Navigate(GreeterKey.Tab);
+                Assert.True(power.IsFocused);
+
+                greeter.MoveCursor(passwordCenter.Value - greeter.Cursor);
+                greeter.Click();
+
+                Assert.True(password.IsFocused);
+                Assert.False(power.IsFocused);
+                var submitted = 0;
+                greeter.View.PasswordSubmitted += () => submitted += 1;
+                greeter.View.Type("secret");
+                greeter.View.Submit();
+                Assert.Equal(1, submitted);
+                Assert.False(greeter.View.FindControl<Border>("PowerPopover")!.IsVisible);
             }
             finally
             {

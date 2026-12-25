@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Core.Results;
 using Greetings.App.Branding;
+using Greetings.App.Input;
 using Greetings.App.Views;
 using Greetings.Core.Branding;
 
@@ -894,32 +895,75 @@ public sealed class GreeterViewTests
                     ],
                     Sessions =
                     [
-                        new GreeterSessionItem("Sway", "Wayland"),
-                        new GreeterSessionItem("GNOME", "Wayland"),
-                        new GreeterSessionItem("XFCE", "X11"),
-                        new GreeterSessionItem("GNOME on Xorg", "X11"),
+                        new GreeterSessionItem("S1", "Wayland"),
+                        new GreeterSessionItem("S2", "Wayland"),
+                        new GreeterSessionItem("S3", "Wayland"),
+                        new GreeterSessionItem("S4", "Wayland"),
+                        new GreeterSessionItem("S5", "X11"),
+                        new GreeterSessionItem("S6", "X11"),
                     ],
-                    SelectedSession = "Sway",
+                    SelectedSession = "S1",
                 });
                 Settle(window);
                 var chip = view.FindControl<Button>("SessionButton")!;
-                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Settle(window);
-
                 var popover = view.FindControl<Border>("SessionPopover")!;
-                Assert.True(popover.IsVisible);
-                var chipBottom = chip.TranslatePoint(new Point(0, chip.Bounds.Height), view);
-                var popoverTop = popover.TranslatePoint(new Point(0, 0), view);
-                Assert.NotNull(chipBottom);
-                Assert.NotNull(popoverTop);
-                Assert.True(popoverTop.Value.Y >= chipBottom.Value.Y, "the session popover covers the chip");
-                var chipCenter = chip.TranslatePoint(new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), view);
-                Assert.NotNull(chipCenter);
-                var hit = view.InputHitTest(chipCenter.Value) as Control;
-                Assert.Same(chip, hit as Button ?? hit?.FindAncestorOfType<Button>());
 
-                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.False(popover.IsVisible);
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Settle(window);
+
+                    Assert.True(popover.IsVisible);
+                    var chipTop = chip.TranslatePoint(new Point(0, 0), view);
+                    var chipBottom = chip.TranslatePoint(new Point(0, chip.Bounds.Height), view);
+                    var popoverTop = popover.TranslatePoint(new Point(0, 0), view);
+                    var popoverBottom = popover.TranslatePoint(new Point(0, popover.Bounds.Height), view);
+                    Assert.NotNull(chipTop);
+                    Assert.NotNull(chipBottom);
+                    Assert.NotNull(popoverTop);
+                    Assert.NotNull(popoverBottom);
+                    Assert.True(
+                        popoverTop.Value.Y >= chipBottom.Value.Y || popoverBottom.Value.Y <= chipTop.Value.Y,
+                        $"the session popover covers the chip: chip={chipTop.Value.Y}..{chipBottom.Value.Y} popover={popoverTop.Value.Y}..{popoverBottom.Value.Y}");
+                    Assert.True(
+                        popoverTop.Value.Y >= 0 && popoverBottom.Value.Y <= view.Bounds.Height,
+                        $"the session popover leaves the view: popover={popoverTop.Value.Y}..{popoverBottom.Value.Y} view={view.Bounds.Height}");
+                    var chipCenter = chip.TranslatePoint(new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), view);
+                    Assert.NotNull(chipCenter);
+                    var hit = view.InputHitTest(chipCenter.Value) as Control;
+                    Assert.Same(chip, hit as Button ?? hit?.FindAncestorOfType<Button>());
+
+                    chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.False(popover.IsVisible);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_after_focusing_a_rail_item_continues_from_the_rail()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+                var list = view.FindControl<ListBox>("UserList")!;
+                var items = list.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
+                Assert.True(items[1].Focus());
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                Assert.True(items[0].Focus());
+                view.Navigate(GreeterKey.BackTab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
             }
             finally
             {

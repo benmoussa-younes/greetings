@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Core.Results;
 using Greetings.App.Input;
 using Greetings.Core.Branding;
@@ -387,7 +388,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         var index = -1;
         for (var candidate = 0; candidate < targets.Count; candidate++)
         {
-            if (ReferenceEquals(targets[candidate], focused))
+            if (Contains(targets[candidate], focused))
             {
                 index = candidate;
                 break;
@@ -396,6 +397,29 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
         var next = index < 0 ? (step > 0 ? 0 : targets.Count - 1) : (index + step + targets.Count) % targets.Count;
         targets[next].Focus();
+    }
+
+    private static bool Contains(Control target, IInputElement? focused)
+    {
+        if (ReferenceEquals(target, focused))
+        {
+            return true;
+        }
+
+        if (focused is not Visual visual)
+        {
+            return false;
+        }
+
+        for (var current = visual; current is not null; current = current.GetVisualParent())
+        {
+            if (ReferenceEquals(current, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void MoveSessionSelection(int step)
@@ -524,11 +548,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     public void DismissPopovers()
     {
-        if (!SessionPopover.IsVisible && !PowerPopover.IsVisible)
-        {
-            return;
-        }
-
         ClosePopovers();
         PasswordBox.Focus();
     }
@@ -575,7 +594,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         CommandInvoked?.Invoke(GreeterCommandIds.PowerOff);
     }
 
-    private void OnPasswordPressed(object? sender, PointerPressedEventArgs e) => ClosePopovers();
+    private void OnPasswordPressed(object? sender, PointerPressedEventArgs e) => DismissPopovers();
 
     private void OnConfirmClick(object? sender, RoutedEventArgs e) =>
         CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
@@ -609,6 +628,9 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     private void PlaceSessionPopover()
     {
+        SessionPopover.Margin = new Thickness(0);
+        SessionPopover.InvalidateMeasure();
+        SessionPopover.UpdateLayout();
         var top = SessionButton.TranslatePoint(new Point(0, 0), this);
         var bottom = SessionButton.TranslatePoint(new Point(0, SessionButton.Bounds.Height), this);
         if (top is null || bottom is null)
@@ -616,8 +638,9 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             return;
         }
 
-        SessionPopover.Measure(new Size(SessionPopover.Width, double.PositiveInfinity));
-        var height = SessionPopover.DesiredSize.Height;
+        var height = SessionPopover.Bounds.Height > 0
+            ? SessionPopover.Bounds.Height
+            : SessionPopover.DesiredSize.Height;
         var y = bottom.Value.Y + 8;
         if (y + height > Bounds.Height - 16)
         {
