@@ -5,8 +5,10 @@ using Greetings.Core.Models;
 
 namespace Greetings.Core.Adapters;
 
-public sealed class NetworkStatusReader(string root = "/sys/class/net") : INetworkStatusReader
+public sealed class NetworkStatusReader(string root = "/sys/class/net", Func<string, string?>? ssid = null) : INetworkStatusReader
 {
+    private readonly Func<string, string?> _ssid = ssid ?? NetworkManagerSsid.Read;
+
     public NetworkStatus Read()
     {
         try
@@ -16,7 +18,7 @@ public sealed class NetworkStatusReader(string root = "/sys/class/net") : INetwo
                 return NetworkStatus.None;
             }
 
-            var wired = false;
+            var wired = string.Empty;
             foreach (var directory in Directory.GetDirectories(root))
             {
                 var name = Path.GetFileName(directory);
@@ -39,13 +41,16 @@ public sealed class NetworkStatusReader(string root = "/sys/class/net") : INetwo
 
                 if (Directory.Exists(Path.Combine(directory, "wireless")))
                 {
-                    return new NetworkStatus(NetworkConnectionKind.Wireless);
+                    return new NetworkStatus(NetworkConnectionKind.Wireless, name, _ssid(name) ?? string.Empty);
                 }
 
-                wired = true;
+                if (wired.Length == 0)
+                {
+                    wired = name;
+                }
             }
 
-            return wired ? new NetworkStatus(NetworkConnectionKind.Wired) : NetworkStatus.None;
+            return wired.Length > 0 ? new NetworkStatus(NetworkConnectionKind.Wired, wired) : NetworkStatus.None;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

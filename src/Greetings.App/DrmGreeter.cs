@@ -26,6 +26,7 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
     private Point _cursor;
     private bool _placed;
     private string _hover = string.Empty;
+    private Slider? _draggingSlider;
     private int _started;
 
     internal DrmGreeter(CompositionRoot root, Action<Exception>? report)
@@ -92,6 +93,18 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         Place(new Point(
             Clamp(_cursor.X + delta.X, Root.Bounds.Width),
             Clamp(_cursor.Y + delta.Y, Root.Bounds.Height)));
+        if (_draggingSlider is { } dragging)
+        {
+            if (dragging.IsEffectivelyVisible)
+            {
+                SetSliderFromCursor(dragging);
+            }
+            else
+            {
+                _draggingSlider = null;
+            }
+        }
+
         var hovered = View.InputHitTest(_cursor) as Control;
         var name = (hovered as Button ?? hovered?.FindAncestorOfType<Button>())?.Name ?? "none";
         if (name != _hover)
@@ -104,6 +117,23 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
     public void MoveByFraction(double horizontal, double vertical) =>
         MoveCursor(new Point(horizontal * Root.Bounds.Width * PointerGain, vertical * Root.Bounds.Height * PointerGain));
 
+    public void PointerDown()
+    {
+        Center();
+        var hit = View.InputHitTest(_cursor) as Control;
+        var slider = hit as Slider ?? hit?.FindAncestorOfType<Slider>();
+        if (slider is { IsEnabled: true } && slider.Bounds.Width > 0)
+        {
+            _draggingSlider = slider;
+            SetSliderFromCursor(slider);
+            return;
+        }
+
+        Click();
+    }
+
+    public void PointerUp() => _draggingSlider = null;
+
     public void Click()
     {
         Center();
@@ -111,13 +141,7 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         var slider = hit as Slider ?? hit?.FindAncestorOfType<Slider>();
         if (slider is { IsEnabled: true } && slider.Bounds.Width > 0)
         {
-            var local = View.TranslatePoint(_cursor, slider);
-            if (local is { } point)
-            {
-                var fraction = Math.Clamp(point.X / slider.Bounds.Width, 0, 1);
-                slider.Value = slider.Minimum + (fraction * (slider.Maximum - slider.Minimum));
-            }
-
+            SetSliderFromCursor(slider);
             return;
         }
 
@@ -134,6 +158,22 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         else
         {
             View.DismissPopovers();
+        }
+    }
+
+    private void SetSliderFromCursor(Slider slider)
+    {
+        var local = View.TranslatePoint(_cursor, slider);
+        if (local is not { } point)
+        {
+            return;
+        }
+
+        var fraction = Math.Clamp(point.X / slider.Bounds.Width, 0, 1);
+        var value = slider.Minimum + (fraction * (slider.Maximum - slider.Minimum));
+        if (Math.Abs(slider.Value - value) > 0.01)
+        {
+            slider.Value = value;
         }
     }
 

@@ -531,7 +531,7 @@ public sealed class GreeterPresenterTests
     public async Task The_status_reads_quick_controls_and_network()
     {
         var controls = new FakeQuickControl(new QuickStatus(75, 64));
-        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wireless));
+        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi"));
         var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls, Network = network }.Build();
 
         await harness.Presenter.InitializeAsync();
@@ -540,7 +540,7 @@ public sealed class GreeterPresenterTests
         Assert.Equal(64, harness.View.Last.AudioPercent);
         Assert.True(harness.View.Last.ShowNetwork);
         Assert.True(harness.View.Last.NetworkIsWireless);
-        Assert.Equal("Wi-Fi connected", harness.View.Last.NetworkLine);
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
     }
 
     [Fact]

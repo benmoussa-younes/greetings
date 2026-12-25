@@ -12,4 +12,8 @@ internal interface IPointerSink
     void MoveByFraction(double horizontal, double vertical);
 
     void Click();
+
+    void PointerDown();
+
+    void PointerUp();
 }

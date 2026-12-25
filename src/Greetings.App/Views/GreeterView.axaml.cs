@@ -35,6 +35,8 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         AudioButton.Click += OnAudioClick;
         BatteryButton.PointerEntered += OnBatteryEntered;
         BatteryButton.PointerExited += OnBatteryExited;
+        NetworkButton.PointerEntered += OnNetworkEntered;
+        NetworkButton.PointerExited += OnNetworkExited;
         BrightnessSlider.ValueChanged += OnBrightnessSliderChanged;
         AudioSlider.ValueChanged += OnAudioSliderChanged;
         RestartButton.Click += OnRestartClick;
@@ -118,6 +120,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             BatteryReadout.IsVisible = false;
         }
 
+        if (!snapshot.ShowNetwork)
+        {
+            NetworkReadout.IsVisible = false;
+        }
+
         if (snapshot.Busy || snapshot.HasConfirmation)
         {
             ClosePopovers();
@@ -161,12 +168,21 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             {
                 BatteryReadout.IsVisible = hovered;
             }
+
+            if (ReferenceEquals(button, NetworkButton))
+            {
+                NetworkReadout.IsVisible = hovered;
+            }
         }
     }
 
     private void OnBatteryEntered(object? sender, PointerEventArgs e) => BatteryReadout.IsVisible = true;
 
     private void OnBatteryExited(object? sender, PointerEventArgs e) => BatteryReadout.IsVisible = false;
+
+    private void OnNetworkEntered(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = true;
+
+    private void OnNetworkExited(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = false;
 
     private DispatcherTimer CreateBusyTimer()
     {

@@ -1040,11 +1040,21 @@ public sealed class GreeterViewTests
                 view.Render(StatusSnapshot());
                 Settle(window);
                 var bar = view.FindControl<StackPanel>("StatusBar")!;
+                Assert.True(bar.Spacing >= 10, $"the status bar spacing is {bar.Spacing}");
                 var buttons = bar.Children.OfType<Button>().ToArray();
                 Assert.Equal(
                     ["NetworkButton", "BrightnessButton", "AudioButton", "BatteryButton", "PowerButton"],
                     buttons.Select(button => button.Name));
-                Assert.All(buttons, button => Assert.True(button.Bounds.Width > 0));
+                Assert.All(buttons, button =>
+                {
+                    Assert.True(button.Bounds.Width > 0);
+                    var content = Assert.IsAssignableFrom<Control>(button.Content);
+                    Assert.Equal(22, content.Bounds.Width);
+                    Assert.Equal(22, content.Bounds.Height);
+                    var center = content.TranslatePoint(new Point(0, content.Bounds.Height / 2), button);
+                    Assert.NotNull(center);
+                    Assert.Equal(button.Bounds.Height / 2, center.Value.Y, precision: 1);
+                });
                 var xs = buttons.Select(button => button.TranslatePoint(new Point(0, 0), view)!.Value.X).ToArray();
                 Assert.Equal(xs.OrderBy(x => x), xs);
 
@@ -1091,6 +1101,42 @@ public sealed class GreeterViewTests
                 view.SetHover("PowerButton");
                 Settle(window);
                 Assert.False(readout.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_network_glyph_shows_the_ssid_or_ethernet_name_on_hover()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with { NetworkLine = "Wi-Fi · Fibre_MarocTelecom_5G" });
+                Settle(window);
+                var readout = view.FindControl<Border>("NetworkReadout")!;
+                Assert.False(readout.IsVisible);
+
+                view.SetHover("NetworkButton");
+                Settle(window);
+                Assert.True(readout.IsVisible);
+                Assert.Equal("Wi-Fi · Fibre_MarocTelecom_5G", view.FindControl<TextBlock>("NetworkText")!.Text);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                view.SetHover("BatteryButton");
+                Settle(window);
+                Assert.False(readout.IsVisible);
+                Assert.True(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                view.Render(StatusSnapshot() with { NetworkIsWireless = false, NetworkLine = "Ethernet · enp4s0" });
+                Settle(window);
+                view.SetHover("NetworkButton");
+                Assert.Equal("Ethernet · enp4s0", view.FindControl<TextBlock>("NetworkText")!.Text);
             }
             finally
             {

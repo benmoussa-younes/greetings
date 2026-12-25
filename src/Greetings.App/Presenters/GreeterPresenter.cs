@@ -64,6 +64,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private bool _busy;
     private int _disposed;
 
+    private int _loaded;
+
     public GreeterPresenter(IGreeterView view, GreeterPresenterOptions options)
         : base(view)
     {
@@ -204,6 +206,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         Render();
         View.FocusPassword();
         await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
+        Volatile.Write(ref _loaded, 1);
         Render();
     }
 
@@ -488,7 +491,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void OnBrightnessChanged(int percent)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        if (Volatile.Read(ref _loaded) == 0 || Volatile.Read(ref _disposed) != 0 || _busy)
         {
             return;
         }
@@ -498,7 +501,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void OnAudioChanged(int percent)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        if (Volatile.Read(ref _loaded) == 0 || Volatile.Read(ref _disposed) != 0 || _busy)
         {
             return;
         }

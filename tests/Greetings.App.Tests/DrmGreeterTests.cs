@@ -256,6 +256,27 @@ public sealed class DrmGreeterTests
 
                 var applied = Assert.Single(brightness);
                 Assert.InRange(applied, 23, 27);
+
+                brightness.Clear();
+                Point SliderPoint(double fraction)
+                {
+                    var value = slider.TranslatePoint(new Point(slider.Bounds.Width * fraction, slider.Bounds.Height / 2), greeter.Root);
+                    Assert.NotNull(value);
+                    return value.Value;
+                }
+
+                greeter.MoveCursor(SliderPoint(0.20) - greeter.Cursor);
+                greeter.PointerDown();
+                Assert.Single(brightness);
+                greeter.MoveCursor(SliderPoint(0.40) - greeter.Cursor);
+                greeter.MoveCursor(SliderPoint(0.60) - greeter.Cursor);
+                greeter.MoveCursor(SliderPoint(0.80) - greeter.Cursor);
+                greeter.PointerUp();
+                Assert.True(brightness.Count >= 3, $"the drag emitted {brightness.Count} levels");
+                Assert.InRange(brightness[^1], 78, 82);
+                var last = brightness[^1];
+                greeter.MoveCursor(SliderPoint(0.95) - greeter.Cursor);
+                Assert.Equal(last, brightness[^1]);
             }
             finally
             {

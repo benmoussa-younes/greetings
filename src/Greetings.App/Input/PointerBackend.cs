@@ -142,9 +142,16 @@ internal sealed class PointerBackend(
             return;
         }
 
-        if (type == EventKey && code == ButtonLeft && value == 1 && sink() is { } clicked)
+        if (type == EventKey && code == ButtonLeft && sink() is { } pointer)
         {
-            _post(clicked.Click);
+            if (value == 1)
+            {
+                _post(pointer.PointerDown);
+            }
+            else if (value == 0)
+            {
+                _post(pointer.PointerUp);
+            }
         }
     }
 
