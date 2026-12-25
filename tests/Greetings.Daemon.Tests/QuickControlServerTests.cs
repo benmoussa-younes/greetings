@@ -298,6 +298,8 @@ public sealed class QuickControlServerTests
         Assert.Equal(50, Brightness.Set(root, 50));
         Assert.Equal("400", File.ReadAllText(Path.Combine(device, "brightness")).Trim());
         Assert.Equal(100, Brightness.Set(root, 150));
+        File.WriteAllText(Path.Combine(device, "brightness"), "16\n");
+        Assert.Equal(5, Brightness.Read(root));
         Assert.Null(Brightness.Read(Path.Combine(directory.Path, "absent")));
     }
 

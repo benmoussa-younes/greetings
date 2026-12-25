@@ -705,6 +705,47 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task A_network_watch_failure_is_reported_then_retried()
+    {
+        var network = new FakeNetworkStatusReader(NetworkStatus.None);
+        var events = new FakeNetworkChangeSource();
+        events.FailOnce(new InvalidOperationException("system bus dropped"));
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Network = network,
+            NetworkEvents = events,
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => harness.Reports.OfType<InvalidOperationException>().Any());
+        await WaitUntilAsync(() => harness.Delay.Waiting >= 3);
+
+        harness.Delay.Open();
+        await WaitUntilAsync(() => events.Waits >= 2);
+        Assert.Equal(2, events.Waits);
+
+        network.Status = new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi");
+        events.Trigger();
+        await WaitUntilAsync(() => harness.View.Last.ShowNetwork);
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
+        await harness.Presenter.DeactivateAsync();
+    }
+
+    [Fact]
+    public async Task Deactivating_settles_the_network_watch()
+    {
+        var events = new FakeNetworkChangeSource();
+        var harness = new HarnessBuilder([], slowFirstRead: false) { NetworkEvents = events }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => events.Waits >= 1);
+
+        await harness.Presenter.DeactivateAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Empty(harness.Reports);
+    }
+
+    [Fact]
     public async Task Each_status_refresh_reads_the_control_service_and_network_once()
     {
         var controls = new FakeQuickControl(new QuickStatus(40, 30));

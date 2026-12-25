@@ -40,6 +40,8 @@ public sealed record GreeterPresenterOptions
 
     public TimeSpan StatusInterval { get; init; } = TimeSpan.FromSeconds(30);
 
+    public TimeSpan NetworkRetryInterval { get; init; } = TimeSpan.FromSeconds(5);
+
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
     public int MaximumAnswers { get; init; } = 8;
@@ -375,7 +377,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
                 _options.Report?.Invoke(exception);
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(true);
+                    await _options.Delay(_options.NetworkRetryInterval, cancellationToken).ConfigureAwait(true);
                 }
                 catch (OperationCanceledException)
                 {

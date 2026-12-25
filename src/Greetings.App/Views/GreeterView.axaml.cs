@@ -193,19 +193,23 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         }
     }
 
-    private void OnBatteryEntered(object? sender, PointerEventArgs e) => BatteryReadout.IsVisible = true;
+    private void OnBatteryEntered(object? sender, PointerEventArgs e) =>
+        BatteryReadout.IsVisible = (DataContext as GreeterSnapshot)?.HasBattery == true;
 
     private void OnBatteryExited(object? sender, PointerEventArgs e) => BatteryReadout.IsVisible = false;
 
-    private void OnNetworkEntered(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = true;
+    private void OnNetworkEntered(object? sender, PointerEventArgs e) =>
+        NetworkReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowNetwork == true;
 
     private void OnNetworkExited(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = false;
 
-    private void OnBrightnessEntered(object? sender, PointerEventArgs e) => BrightnessReadout.IsVisible = true;
+    private void OnBrightnessEntered(object? sender, PointerEventArgs e) =>
+        BrightnessReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowBrightness == true;
 
     private void OnBrightnessExited(object? sender, PointerEventArgs e) => BrightnessReadout.IsVisible = false;
 
-    private void OnAudioEntered(object? sender, PointerEventArgs e) => AudioReadout.IsVisible = true;
+    private void OnAudioEntered(object? sender, PointerEventArgs e) =>
+        AudioReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowAudio == true;
 
     private void OnAudioExited(object? sender, PointerEventArgs e) => AudioReadout.IsVisible = false;
 
@@ -744,7 +748,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             return;
         }
 
-        var percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        var percent = Math.Clamp((int)Math.Round(e.NewValue), QuickStatus.MinimumBrightnessPercent, 100);
         if ((DataContext as GreeterSnapshot)?.BrightnessPercent == percent)
         {
             return;

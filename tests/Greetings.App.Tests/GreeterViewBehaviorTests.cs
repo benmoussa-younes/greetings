@@ -291,6 +291,25 @@ public sealed class GreeterViewBehaviorTests
     }
 
     [Fact]
+    public async Task The_brightness_slider_handler_never_publishes_below_five()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            using var fixture = new GreeterViewFixture();
+            var brightness = new List<int>();
+            fixture.View.BrightnessChanged += brightness.Add;
+            fixture.Render(GreeterTestSnapshots.Full() with { BrightnessPercent = 50 });
+            fixture.Click("BrightnessButton");
+
+            var slider = fixture.Find<Slider>("BrightnessSlider");
+            slider.Minimum = 0;
+            slider.Value = 0;
+
+            Assert.Equal([5], brightness);
+        });
+    }
+
+    [Fact]
     public async Task Open_popovers_stay_open_and_refresh_when_values_change()
     {
         await HeadlessTestSession.RunAsync(() =>

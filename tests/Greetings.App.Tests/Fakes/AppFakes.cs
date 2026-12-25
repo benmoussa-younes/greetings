@@ -169,13 +169,24 @@ internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkSt
 
 internal sealed class FakeNetworkChangeSource : INetworkChangeSource
 {
+    private readonly object _gate = new();
+    private readonly Queue<Exception> _failures = new();
     private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _waits;
 
-    internal int Waits { get; private set; }
+    internal int Waits => Volatile.Read(ref _waits);
 
     public Task WaitForChangeAsync(CancellationToken cancellationToken = default)
     {
-        Waits += 1;
+        Interlocked.Increment(ref _waits);
+        lock (_gate)
+        {
+            if (_failures.Count > 0)
+            {
+                return Task.FromException(_failures.Dequeue());
+            }
+        }
+
         return Volatile.Read(ref _next).Task.WaitAsync(cancellationToken);
     }
 
@@ -183,6 +194,14 @@ internal sealed class FakeNetworkChangeSource : INetworkChangeSource
     {
         var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Exchange(ref _next, next).TrySetResult();
+    }
+
+    internal void FailOnce(Exception exception)
+    {
+        lock (_gate)
+        {
+            _failures.Enqueue(exception);
+        }
     }
 }
 
