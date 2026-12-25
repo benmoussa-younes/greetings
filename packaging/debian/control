@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: greetings
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, systemd, adduser
+Depends: ${shlibs:Depends}, ${misc:Depends}, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, libasound2t64, systemd, adduser
 Description: graphical login manager for Debian with a Greetings daemon
  Greetings is a small login manager: a full-screen Avalonia greeter drawn
  directly on DRM/KMS, and a root daemon that owns the greeter terminal,

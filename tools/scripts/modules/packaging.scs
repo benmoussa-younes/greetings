@@ -143,6 +143,7 @@ function sources(base: path) -> list<string> {
         "DevicePolicy=closed",
         "DeviceAllow=char-drm rw",
         "DeviceAllow=char-input rw",
+        "DeviceAllow=char-alsa rw",
         "DeviceAllow=/dev/tty1 rw",
         "IPAddressDeny=any",
         "Alias=display-manager.service",

@@ -22,6 +22,7 @@ CapabilityBoundingSet=~CAP_SYS_RAWIO CAP_SYS_BOOT CAP_SYS_MODULE CAP_MAC_ADMIN C
 DevicePolicy=closed
 DeviceAllow=char-drm rw
 DeviceAllow=char-input rw
+DeviceAllow=char-alsa rw
 DeviceAllow=/dev/tty1 rw
 DeviceAllow=/dev/tty rw
 DeviceAllow=/dev/console rw

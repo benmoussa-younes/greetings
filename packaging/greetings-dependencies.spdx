@@ -126,6 +126,16 @@ PackageLicenseConcluded: MIT
 PackageLicenseDeclared: MIT
 PackageCopyrightText: NOASSERTION
 
+PackageName: libasound2t64
+SPDXID: SPDXRef-Package-libasound2t64
+PackageVersion: 1.2.14-1+deb13u1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://www.alsa-project.org/
+FilesAnalyzed: false
+PackageLicenseConcluded: LGPL-2.1-or-later
+PackageLicenseDeclared: LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+
 PackageName: systemd
 SPDXID: SPDXRef-Package-systemd
 PackageVersion: 257.13-1~deb13u1

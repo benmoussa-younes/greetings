@@ -245,7 +245,7 @@ function control_text(version: string, installed_size: integer) -> string {
     "Architecture: amd64\n" +
     "Maintainer: Younes Benmoussa <younes.benmoussa@bit-crafts.com>\n" +
     "Installed-Size: {installed_size}\n" +
-    "Depends: libc6, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, systemd, adduser\n" +
+    "Depends: libc6, libpam0g, libpam-modules, libpam-gnome-keyring, gnome-session, libdrm2, libinput10, acl, libfontconfig1, libfreetype6, libegl1, libglib2.0-0t64, libxkbcommon0, libasound2t64, systemd, adduser\n" +
     "Section: admin\n" +
     "Priority: optional\n" +
     "Homepage: https://github.com/benmoussa-younes/greetings\n" +
