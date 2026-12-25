@@ -657,28 +657,37 @@ public sealed class GreeterViewTests
                 view.Render(Snapshot());
                 Settle(window);
 
-                var restart = view.FindControl<Button>("RestartButton")!;
-                var powerOff = view.FindControl<Button>("PowerOffButton")!;
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                var power = view.FindControl<Button>("PowerButton")!;
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
 
-                view.SetHover("RestartButton");
+                view.SetHover("PowerButton");
                 Settle(window);
 
-                Assert.Equal(Color.FromRgb(0x14, 0x23, 0x1F), Assert.IsType<SolidColorBrush>(restart.Background).Color);
-                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
-
-                view.SetHover("PowerOffButton");
-                Settle(window);
-
-                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0x14, 0x23, 0x1F), Assert.IsType<SolidColorBrush>(power.Background).Color);
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
 
                 view.SetHover(null);
                 Settle(window);
 
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                var restart = view.FindControl<Button>("RestartButton")!;
+                var powerOff = view.FindControl<Button>("PowerOffButton")!;
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(restart.IsEffectivelyVisible);
+                Assert.True(powerOff.IsEffectivelyVisible);
+
+                view.SetHover("RestartButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x16, 0x30, 0x2A), Assert.IsType<SolidColorBrush>(restart.Background).Color);
+
+                view.SetHover("PowerOffButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x16, 0x30, 0x2A), Assert.IsType<SolidColorBrush>(powerOff.Background).Color);
             }
             finally
             {
@@ -820,6 +829,45 @@ public sealed class GreeterViewTests
                 var right = popover.TranslatePoint(new Point(popover.Bounds.Width, 0), view);
                 Assert.NotNull(right);
                 Assert.True(right.Value.X <= view.Bounds.Width + 0.1, "the session popover leaves the view");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_power_button_opens_the_popover_and_publishes_the_chosen_action()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+                view.Render(Snapshot());
+                Settle(window);
+
+                var power = view.FindControl<Button>("PowerButton")!;
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                view.FindControl<Button>("PowerOffButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                Assert.Equal([GreeterCommandIds.PowerOff], commands);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                view.FindControl<Button>("RestartButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal([GreeterCommandIds.PowerOff, GreeterCommandIds.Reboot], commands);
             }
             finally
             {

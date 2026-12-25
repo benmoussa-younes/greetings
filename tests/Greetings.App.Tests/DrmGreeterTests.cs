@@ -53,9 +53,25 @@ public sealed class DrmGreeterTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Assert.True(greeter.Root.Bounds.Width > 0, "the greeter root has no layout");
 
+                var power = greeter.View.PowerButton;
+                Assert.True(power.Bounds.Width > 0, "the power button has no layout");
+                var powerCenter = power.TranslatePoint(new Point(power.Bounds.Width / 2, power.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(powerCenter);
+                greeter.MoveCursor(powerCenter.Value - greeter.Cursor);
+                Assert.Contains("hover", power.Classes);
+                greeter.Click();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.True(greeter.View.FindControl<Border>("PowerPopover")!.IsVisible);
+
                 foreach (var button in new[] { greeter.View.RestartButton, greeter.View.PowerOffButton })
                 {
-                    Assert.True(button.Bounds.Width > 0, "the power button has no layout");
+                    Assert.True(button.Bounds.Width > 0, "the power action has no layout");
                     var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), greeter.Root);
                     Assert.NotNull(center);
                     greeter.MoveCursor(center.Value - greeter.Cursor);

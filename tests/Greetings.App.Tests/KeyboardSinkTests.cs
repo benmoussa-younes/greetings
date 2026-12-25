@@ -276,6 +276,188 @@ public sealed class KeyboardSinkTests
         });
     }
 
+    [Fact]
+    public async Task Tab_cycles_through_the_interactive_controls()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice"), new GreeterUserItem("bob", "Bob")],
+                    SelectedUser = "alice",
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                    ],
+                    SelectedSession = "Sway",
+                });
+                window.Measure(new Avalonia.Size(1280, 800));
+                window.Arrange(new Avalonia.Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                view.FocusPassword();
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+
+                view.Navigate(GreeterKey.BackTab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_skips_the_rail_and_session_chip_when_they_are_hidden()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                view.FocusPassword();
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_opens_the_session_popover_and_arrows_browse_within_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var snapshot = new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                    ],
+                    SelectedSession = "Sway",
+                };
+                var selected = new List<string>();
+                view.SessionSelected += name =>
+                {
+                    selected.Add(name);
+                    view.Render(snapshot with { SelectedSession = name });
+                };
+                view.Render(snapshot);
+                view.FocusPassword();
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Submit();
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.Navigate(GreeterKey.Down);
+                Assert.Equal(["GNOME"], selected);
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.Submit();
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_opens_the_power_popover_and_escape_closes_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                view.FocusPassword();
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Submit();
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Down);
+                Assert.True(view.FindControl<Button>("PowerOffButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Escape);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+                Assert.Empty(commands);
+
+                view.Navigate(GreeterKey.Tab);
+                view.Submit();
+                view.Navigate(GreeterKey.Down);
+                view.Submit();
+
+                Assert.Equal([GreeterCommandIds.PowerOff], commands);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static byte[] Event(ushort type, ushort code, int value)
     {
         var buffer = new byte[24];
