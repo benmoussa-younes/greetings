@@ -401,26 +401,41 @@ public sealed class GreeterPresenterTests
         harness.View.Password = "typed-secret";
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        Assert.Equal("Restart now", harness.View.Last.ConfirmLabel);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.Reboots == 1);
 
         Assert.Equal(string.Empty, harness.View.Password);
         Assert.False(started);
+        Assert.DoesNotContain(harness.View.Snapshots, snapshot => snapshot.Confirmation is not null);
         Assert.DoesNotContain(harness.Channel.Written, frame => frame.Contains("create_session", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task A_restart_asks_for_confirmation_before_it_reaches_logind()
+    public async Task A_restart_without_connected_users_runs_without_confirmation()
     {
         var harness = NewHarness();
         await harness.Presenter.InitializeAsync();
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+
+        Assert.Equal(1, harness.Presence.Reads);
+        Assert.DoesNotContain(harness.View.Snapshots, snapshot => snapshot.Confirmation is not null);
+        Assert.Equal(0, harness.Power.PowerOffs);
+    }
+
+    [Fact]
+    public async Task A_restart_asks_for_confirmation_when_another_user_is_connected()
+    {
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Presence = new FakeUserSessionPresence { Connected = true },
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
         await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
 
-        Assert.Equal("Restart the machine?", harness.View.Last.Confirmation);
+        Assert.Equal("Other users are connected. Restart the machine?", harness.View.Last.Confirmation);
         Assert.Equal(0, harness.Power.Reboots);
 
         harness.View.Invoke(GreeterCommandIds.Confirm);
@@ -430,9 +445,12 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
-    public async Task A_shutdown_asks_for_confirmation_and_reaches_logind()
+    public async Task A_shutdown_asks_for_confirmation_when_another_user_is_connected()
     {
-        var harness = NewHarness();
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Presence = new FakeUserSessionPresence { Connected = true },
+        }.Build();
         await harness.Presenter.InitializeAsync();
 
         harness.View.Invoke(GreeterCommandIds.PowerOff);
@@ -440,9 +458,30 @@ public sealed class GreeterPresenterTests
         harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
-        Assert.Equal("Shut down the machine?", harness.View.Snapshots.First(s => s.Confirmation is not null).Confirmation);
+        Assert.Equal("Other users are connected. Shut down the machine?", harness.View.Snapshots.First(s => s.Confirmation is not null).Confirmation);
         Assert.Equal("Shut down now", harness.View.Snapshots.First(s => s.Confirmation is not null).ConfirmLabel);
         Assert.Equal(0, harness.Power.Reboots);
+    }
+
+    [Fact]
+    public async Task A_session_presence_failure_falls_back_to_confirmation()
+    {
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Presence = new FakeUserSessionPresence
+            {
+                Failure = new CoreError(SessionErrorCodes.Unreadable, "presence unavailable"),
+            },
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+
+        Assert.Equal("Restart the machine?", harness.View.Last.Confirmation);
+        Assert.Equal(0, harness.Power.Reboots);
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
     }
 
     [Fact]
@@ -452,9 +491,6 @@ public sealed class GreeterPresenterTests
         harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await harness.Presenter.InitializeAsync();
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
         Assert.True(harness.View.Busy);
@@ -468,7 +504,10 @@ public sealed class GreeterPresenterTests
     [Fact]
     public async Task A_cancelled_restart_never_reaches_logind()
     {
-        var harness = NewHarness();
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Presence = new FakeUserSessionPresence { Connected = true },
+        }.Build();
         await harness.Presenter.InitializeAsync();
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
@@ -489,8 +528,6 @@ public sealed class GreeterPresenterTests
 
         await harness.Presenter.InitializeAsync();
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.View.Last.Banner is not null);
 
         Assert.Equal("The machine refused the request.", harness.View.Last.Banner);
@@ -723,8 +760,6 @@ public sealed class GreeterPresenterTests
         harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await harness.Presenter.InitializeAsync();
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
         harness.View.ChangeBrightness(90);
@@ -836,6 +871,8 @@ public sealed class GreeterPresenterTests
 
         internal INetworkStatusReader Network { get; set; } = NoNetworkStatusReader.Instance;
 
+        internal IUserSessionPresence Presence { get; set; } = new FakeUserSessionPresence();
+
         internal List<Exception> Reports { get; } = [];
 
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
@@ -894,6 +931,7 @@ public sealed class GreeterPresenterTests
                     new FakeBatteryReader(battery)),
                 Controls = Controls,
                 Network = Network,
+                Presence = Presence,
                 LastSessions = lastSessions,
                 Power = power,
                 Branding = new BrandingLoader("/srv/absent/branding.json"),
@@ -902,7 +940,7 @@ public sealed class GreeterPresenterTests
                 Report = Reports.Add,
             };
 
-            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions, Reports);
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions, (FakeUserSessionPresence)Presence, Reports);
         }
     }
 
@@ -915,6 +953,7 @@ public sealed class GreeterPresenterTests
         FakePowerService Power,
         FakeUserDirectory Users,
         FakeSessionDirectory Sessions,
+        FakeUserSessionPresence Presence,
         List<Exception> Reports);
 
     private sealed class RecordingChannel : IGreetdChannel

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Greetings.App.Input;
 using Greetings.App.Tests.Fixtures;
 using Greetings.App.Views;
@@ -104,6 +106,32 @@ public sealed class GreeterViewBehaviorTests
             fixture.Click("SignInButton");
             Assert.False(fixture.Find<Border>("BrightnessPopover").IsVisible);
             Assert.Equal([GreeterCommandIds.Authenticate], commands);
+        });
+    }
+
+    [Fact]
+    public async Task The_power_popover_rows_show_a_glyph_and_text_vertically_centred()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            using var fixture = new GreeterViewFixture();
+            fixture.Render(GreeterTestSnapshots.Full());
+            fixture.Click("PowerButton");
+
+            foreach (var (buttonName, label) in new[] { ("RestartButton", "Restart"), ("PowerOffButton", "Shut down") })
+            {
+                var button = fixture.Button(buttonName);
+                var text = button.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text == label);
+                var glyph = button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
+                Assert.True(glyph.Bounds.Width > 0 && glyph.Bounds.Height > 0, $"{buttonName} has no glyph");
+                Assert.True(text.Bounds.Width > 0, $"{buttonName} has no text");
+                var glyphCenter = glyph.TranslatePoint(new Avalonia.Point(0, glyph.Bounds.Height / 2), button);
+                var textCenter = text.TranslatePoint(new Avalonia.Point(0, text.Bounds.Height / 2), button);
+                Assert.NotNull(glyphCenter);
+                Assert.NotNull(textCenter);
+                Assert.Equal(glyphCenter.Value.Y, textCenter.Value.Y, precision: 0);
+                Assert.True(glyphCenter.Value.X < textCenter.Value.X, $"{label} text is not right of the glyph");
+            }
         });
     }
 

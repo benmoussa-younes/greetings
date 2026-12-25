@@ -8,7 +8,20 @@ namespace Greetings.App.Tests.Fakes;
 
 internal sealed class FakeGreeterView : IGreeterView
 {
-    internal List<GreeterSnapshot> Snapshots { get; } = [];
+    private readonly object _gate = new();
+
+    private readonly List<GreeterSnapshot> _snapshots = [];
+
+    internal IReadOnlyList<GreeterSnapshot> Snapshots
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _snapshots.ToArray();
+            }
+        }
+    }
 
     internal List<CoreError> Errors { get; } = [];
 
@@ -22,7 +35,16 @@ internal sealed class FakeGreeterView : IGreeterView
 
     internal int ResetHandoverCount { get; private set; }
 
-    internal GreeterSnapshot Last => Snapshots[^1];
+    internal GreeterSnapshot Last
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _snapshots[^1];
+            }
+        }
+    }
 
     public string Password { get; set; } = string.Empty;
 
@@ -44,7 +66,13 @@ internal sealed class FakeGreeterView : IGreeterView
 
     public void ShowError(CoreError error) => Errors.Add(error);
 
-    public void Render(GreeterSnapshot snapshot) => Snapshots.Add(snapshot);
+    public void Render(GreeterSnapshot snapshot)
+    {
+        lock (_gate)
+        {
+            _snapshots.Add(snapshot);
+        }
+    }
 
     public void ClearPassword()
     {
