@@ -72,12 +72,12 @@
       <Setter Property="Foreground" Value="{DynamicResource GreeterOnAccent}" />
     </Style>
     <Style Selector="ListBox#UserList ListBoxItem">
-      <Setter Property="Padding" Value="10,8" />
-      <Setter Property="Margin" Value="0,0,0,6" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="CornerRadius" Value="14" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="ListBox#UserList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -88,12 +88,27 @@
       <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
     </Style>
+    <Style Selector="Button#SessionButton">
+      <Setter Property="Background" Value="{DynamicResource GreeterField}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRuleStrong}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource GreeterText}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Button#SessionButton:pointerover, Button#SessionButton.hover">
+      <Setter Property="Background" Value="{DynamicResource GreeterAccentWash}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
+    </Style>
     <Style Selector="ListBox#SessionList ListBoxItem">
-      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,0,2" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource GreeterRule}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="ListBox#SessionList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -180,62 +195,253 @@
                      IsVisible="{Binding HasBattery}" />
         </StackPanel>
       </Grid>
-      <Border x:Name="CardBorder"
-              Grid.Row="1"
-              Width="420"
-              HorizontalAlignment="Center"
-              VerticalAlignment="Center"
-              Background="{DynamicResource GreeterCard}"
-              BorderBrush="{DynamicResource GreeterCardBorder}"
-              BorderThickness="1"
-              CornerRadius="20"
-              Padding="28,24,28,26"
-              BoxShadow="0 24 64 0 #90000000">
-        <StackPanel Spacing="18">
+      <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="18" HorizontalAlignment="Center">
           <ListBox x:Name="UserList"
                    ItemsSource="{Binding Users}"
                    Background="Transparent"
                    BorderThickness="0"
                    Padding="0"
-                   MaxHeight="164"
+                   MaxWidth="780"
+                   HorizontalAlignment="Center"
                    SelectionMode="Single"
+                   IsVisible="{Binding ShowUserRail}"
                    IsEnabled="{Binding !Busy}">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="views:GreeterUserItem">
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border Width="42"
-                          Height="42"
-                          CornerRadius="21"
+                <StackPanel Width="104" Spacing="6" HorizontalAlignment="Center">
+                  <Border Width="56"
+                          Height="56"
+                          CornerRadius="28"
+                          HorizontalAlignment="Center"
                           Background="{DynamicResource GreeterAccentWash}"
                           BorderBrush="{DynamicResource GreeterRule}"
                           BorderThickness="1">
                     <TextBlock Text="{Binding Initial}"
-                               FontSize="17"
+                               FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource GreeterAccent}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                   </Border>
-                  <StackPanel Grid.Column="1"
-                              Margin="12,0,0,0"
-                              VerticalAlignment="Center"
-                              Spacing="1">
-                    <TextBlock Text="{Binding DisplayName}"
-                               FontSize="18"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource GreeterText}"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Name}"
-                               FontSize="12"
-                               Foreground="{DynamicResource GreeterMuted}"
-                               TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                </Grid>
+                  <TextBlock Text="{Binding DisplayName}"
+                             FontSize="13"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource GreeterText}"
+                             HorizontalAlignment="Center"
+                             TextAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <StackPanel Spacing="8"
-                      IsVisible="{Binding ShowSessionChoice}">
+          <Border x:Name="CardBorder"
+                  Width="420"
+                  HorizontalAlignment="Center"
+                  Background="{DynamicResource GreeterCard}"
+                  BorderBrush="{DynamicResource GreeterCardBorder}"
+                  BorderThickness="1"
+                  CornerRadius="20"
+                  Padding="28,24,28,26"
+                  BoxShadow="0 24 64 0 #90000000">
+            <StackPanel Spacing="16">
+              <Grid x:Name="SelectedUserHeader" ColumnDefinitions="Auto,*">
+                <Border Width="42"
+                        Height="42"
+                        CornerRadius="21"
+                        Background="{DynamicResource GreeterAccentWash}"
+                        BorderBrush="{DynamicResource GreeterRule}"
+                        BorderThickness="1">
+                  <TextBlock Text="{Binding SelectedUserInitial}"
+                             FontSize="17"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource GreeterAccent}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Spacing="1">
+                  <TextBlock x:Name="SelectedUserName"
+                             Text="{Binding SelectedUserDisplayName}"
+                             FontSize="18"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource GreeterText}"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="SelectedUserAccount"
+                             Text="{Binding SelectedUserAccount}"
+                             FontSize="12"
+                             Foreground="{DynamicResource GreeterMuted}"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="PasswordLabel"
+                           Text="Password"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource GreeterMuted}" />
+                <Grid>
+                  <TextBox x:Name="PasswordBox"
+                           Height="56"
+                           Padding="16,0,54,0"
+                           FontSize="18"
+                           VerticalContentAlignment="Center"
+                           PasswordChar="●"
+                           PlaceholderText="Enter your password"
+                           CaretBlinkInterval="0"
+                           IsEnabled="{Binding !Busy}" />
+                  <Button x:Name="RevealButton"
+                          Content="Show"
+                          Width="54"
+                          Height="36"
+                          Margin="0,0,8,0"
+                          Padding="0"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Center"
+                          CornerRadius="8"
+                          FontSize="12"
+                          FontWeight="SemiBold" />
+                </Grid>
+                <Grid MinHeight="18">
+                  <TextBlock x:Name="CapsLockText"
+                             Text="Caps Lock is on"
+                             FontSize="12"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource GreeterWarn}"
+                             HorizontalAlignment="Left"
+                             VerticalAlignment="Center"
+                             IsVisible="False" />
+                </Grid>
+              </StackPanel>
+              <Button x:Name="SessionButton"
+                      Height="44"
+                      HorizontalAlignment="Stretch"
+                      IsVisible="{Binding ShowSessionChoice}"
+                      IsEnabled="{Binding !Busy}">
+                <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                  <Path Width="18"
+                        Height="18"
+                        Data="M2 4 L16 4 L16 12 L2 12 Z M6 15 L12 15 M9 12 L9 15"
+                        Stroke="{DynamicResource GreeterMuted}"
+                        StrokeThickness="1.6"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding SelectedSessionLabel}"
+                             Margin="10,0,8,0"
+                             FontSize="14"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource GreeterText}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                  <Path Grid.Column="2"
+                        Width="12"
+                        Height="8"
+                        Data="M1 1 L6 6 L11 1"
+                        Stroke="{DynamicResource GreeterMuted}"
+                        StrokeThickness="1.8"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+              <Border x:Name="Banner"
+                      Background="{DynamicResource GreeterWarnSurface}"
+                      BorderBrush="{DynamicResource GreeterWarn}"
+                      BorderThickness="1"
+                      CornerRadius="12"
+                      Padding="14,12"
+                      IsVisible="{Binding HasBanner}">
+                <TextBlock x:Name="BannerText"
+                           Text="{Binding Banner}"
+                           TextWrapping="Wrap"
+                           FontSize="13"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource GreeterWarn}" />
+              </Border>
+              <Grid>
+                <Button x:Name="SignInButton"
+                        Height="56"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        CornerRadius="12"
+                        Background="{DynamicResource GreeterAccent}"
+                        Foreground="{DynamicResource GreeterOnAccent}"
+                        FontSize="17"
+                        FontWeight="SemiBold"
+                        IsEnabled="{Binding !Busy}">
+                  <Button.Styles>
+                    <Style Selector="Button">
+                      <Setter Property="Content" Value="Sign in" />
+                    </Style>
+                    <Style Selector="Button:disabled">
+                      <Setter Property="Content" Value="Signing in…" />
+                    </Style>
+                    <Style Selector="Button:pointerover">
+                      <Setter Property="Opacity" Value="0.9" />
+                    </Style>
+                    <Style Selector="Button:pressed">
+                      <Setter Property="Opacity" Value="0.8" />
+                    </Style>
+                  </Button.Styles>
+                </Button>
+                <Path x:Name="SignInArrow"
+                      Width="18"
+                      Height="18"
+                      Margin="0,0,20,0"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Center"
+                      Data="M2 9 L15 9 M10 4 L15 9 L10 14"
+                      Stroke="{DynamicResource GreeterOnAccent}"
+                      StrokeThickness="2"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      IsHitTestVisible="False"
+                      IsVisible="{Binding !Busy}" />
+                <Path x:Name="BusySpinner"
+                      IsVisible="{Binding Busy}"
+                      Width="20"
+                      Height="20"
+                      Margin="22,0,0,0"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      Data="M 10,2 A 8,8 0 1 1 2,10"
+                      Stretch="None"
+                      Stroke="{DynamicResource GreeterOnAccent}"
+                      StrokeThickness="2.5"
+                      StrokeLineCap="Round"
+                      RenderTransformOrigin="50%,50%"
+                      IsHitTestVisible="False">
+                  <Path.RenderTransform>
+                    <RotateTransform Angle="0" />
+                  </Path.RenderTransform>
+                </Path>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <Border x:Name="SessionPopover"
+                Width="340"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Margin="0,190,0,0"
+                Background="{DynamicResource GreeterSurface}"
+                BorderBrush="{DynamicResource GreeterRuleStrong}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="12"
+                BoxShadow="0 16 40 0 #90000000"
+                IsVisible="False">
+          <StackPanel Spacing="8">
             <TextBlock Text="Session"
                        FontSize="13"
                        FontWeight="SemiBold"
@@ -246,137 +452,30 @@
                      Background="Transparent"
                      BorderThickness="0"
                      Padding="0"
+                     MaxHeight="280"
                      IsEnabled="{Binding !Busy}">
-              <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="8" />
-                </ItemsPanelTemplate>
-              </ListBox.ItemsPanel>
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="views:GreeterSessionItem">
-                  <TextBlock Text="{Binding Label}"
-                             FontSize="14"
-                             FontWeight="Medium"
-                             Foreground="{DynamicResource GreeterText}"
-                             VerticalAlignment="Center" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Name}"
+                               FontSize="14"
+                               FontWeight="Medium"
+                               Foreground="{DynamicResource GreeterText}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Kind}"
+                               Margin="12,0,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource GreeterMuted}"
+                               VerticalAlignment="Center" />
+                  </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
           </StackPanel>
-          <StackPanel Spacing="8">
-            <TextBlock x:Name="PasswordLabel"
-                       Text="Password"
-                       FontSize="13"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource GreeterMuted}" />
-            <Grid>
-              <TextBox x:Name="PasswordBox"
-                       Height="56"
-                       Padding="16,0,54,0"
-                       FontSize="18"
-                       VerticalContentAlignment="Center"
-                       PasswordChar="●"
-                       PlaceholderText="Enter your password"
-                       CaretBlinkInterval="0"
-                       IsEnabled="{Binding !Busy}" />
-              <Button x:Name="RevealButton"
-                      Content="Show"
-                      Width="54"
-                      Height="36"
-                      Margin="0,0,8,0"
-                      Padding="0"
-                      HorizontalAlignment="Right"
-                      VerticalAlignment="Center"
-                      CornerRadius="8"
-                      FontSize="12"
-                      FontWeight="SemiBold" />
-            </Grid>
-            <Grid MinHeight="18">
-              <TextBlock x:Name="CapsLockText"
-                         Text="Caps Lock is on"
-                         FontSize="12"
-                         FontWeight="Medium"
-                         Foreground="{DynamicResource GreeterWarn}"
-                         HorizontalAlignment="Left"
-                         VerticalAlignment="Center"
-                         IsVisible="False" />
-            </Grid>
-          </StackPanel>
-          <Border x:Name="Banner"
-                  Background="{DynamicResource GreeterWarnSurface}"
-                  BorderBrush="{DynamicResource GreeterWarn}"
-                  BorderThickness="1"
-                  CornerRadius="12"
-                  Padding="14,12"
-                  IsVisible="{Binding HasBanner}">
-            <TextBlock x:Name="BannerText"
-                       Text="{Binding Banner}"
-                       TextWrapping="Wrap"
-                       FontSize="13"
-                       FontWeight="Medium"
-                       Foreground="{DynamicResource GreeterWarn}" />
-          </Border>
-          <Grid>
-            <Button x:Name="SignInButton"
-                    Height="56"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    CornerRadius="12"
-                    Background="{DynamicResource GreeterAccent}"
-                    Foreground="{DynamicResource GreeterOnAccent}"
-                    FontSize="17"
-                    FontWeight="SemiBold"
-                    IsEnabled="{Binding !Busy}">
-              <Button.Styles>
-                <Style Selector="Button">
-                  <Setter Property="Content" Value="Sign in" />
-                </Style>
-                <Style Selector="Button:disabled">
-                  <Setter Property="Content" Value="Signing in…" />
-                </Style>
-                <Style Selector="Button:pointerover">
-                  <Setter Property="Opacity" Value="0.9" />
-                </Style>
-                <Style Selector="Button:pressed">
-                  <Setter Property="Opacity" Value="0.8" />
-                </Style>
-              </Button.Styles>
-            </Button>
-            <Path x:Name="SignInArrow"
-                  Width="18"
-                  Height="18"
-                  Margin="0,0,20,0"
-                  HorizontalAlignment="Right"
-                  VerticalAlignment="Center"
-                  Data="M2 9 L15 9 M10 4 L15 9 L10 14"
-                  Stroke="{DynamicResource GreeterOnAccent}"
-                  StrokeThickness="2"
-                  StrokeLineCap="Round"
-                  StrokeJoin="Round"
-                  IsHitTestVisible="False"
-                  IsVisible="{Binding !Busy}" />
-            <Path x:Name="BusySpinner"
-                  IsVisible="{Binding Busy}"
-                  Width="20"
-                  Height="20"
-                  Margin="22,0,0,0"
-                  HorizontalAlignment="Left"
-                  VerticalAlignment="Center"
-                  Data="M 10,2 A 8,8 0 1 1 2,10"
-                  Stretch="None"
-                  Stroke="{DynamicResource GreeterOnAccent}"
-                  StrokeThickness="2.5"
-                  StrokeLineCap="Round"
-                  RenderTransformOrigin="50%,50%"
-                  IsHitTestVisible="False">
-              <Path.RenderTransform>
-                <RotateTransform Angle="0" />
-              </Path.RenderTransform>
-            </Path>
-          </Grid>
-        </StackPanel>
-      </Border>
+        </Border>
+      </Grid>
       <Border x:Name="Confirmation"
               Grid.Row="1"
               Width="340"

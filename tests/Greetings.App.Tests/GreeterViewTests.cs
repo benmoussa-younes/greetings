@@ -238,7 +238,8 @@ public sealed class GreeterViewTests
             {
                 view.Render(Snapshot());
                 Settle(window);
-                Assert.True(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
 
                 view.Render(Snapshot() with
                 {
@@ -247,7 +248,7 @@ public sealed class GreeterViewTests
                 });
                 Settle(window);
 
-                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("SessionButton")!.IsEffectivelyVisible);
             }
             finally
             {
@@ -715,6 +716,124 @@ public sealed class GreeterViewTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public async Task The_selected_user_identity_follows_the_selection_and_the_rail_appears_only_for_multiple_users()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsEffectivelyVisible);
+                Assert.Equal("Alice", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+                Assert.Equal("alice", view.FindControl<TextBlock>("SelectedUserAccount")!.Text);
+
+                view.Render(Snapshot() with { SelectedUser = "bob" });
+                Settle(window);
+
+                Assert.Equal("Bob", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+                Assert.Equal("bob", view.FindControl<TextBlock>("SelectedUserAccount")!.Text);
+
+                view.Render(Snapshot() with
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                });
+                Settle(window);
+
+                Assert.False(view.FindControl<ListBox>("UserList")!.IsEffectivelyVisible);
+                Assert.Equal("Alice", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_session_popover_opens_publishes_the_choice_and_closes()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                string? selected = null;
+                view.SessionSelected += name => selected = name;
+                view.Render(Snapshot());
+                Settle(window);
+
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.FindControl<ListBox>("SessionList")!.SelectedIndex = 1;
+
+                Assert.Equal("XFCE", selected);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Four_sessions_fit_in_the_session_popover_without_widening_the_card()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with
+                {
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                        new GreeterSessionItem("XFCE", "X11"),
+                        new GreeterSessionItem("GNOME on Xorg", "X11"),
+                    ],
+                    SelectedSession = "Sway",
+                });
+                Settle(window);
+
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                var card = view.FindControl<Border>("CardBorder")!;
+                var popover = view.FindControl<Border>("SessionPopover")!;
+                var list = view.FindControl<ListBox>("SessionList")!;
+                Assert.True(card.Bounds.Width <= 420.1, $"the card widened to {card.Bounds.Width}");
+                Assert.True(popover.Bounds.Width > 0, "the session popover has no layout");
+                Assert.Equal(4, list.ItemCount);
+                Assert.All(list.GetVisualDescendants().OfType<ListBoxItem>(), item => Assert.True(item.Bounds.Width > 0));
+                var right = popover.TranslatePoint(new Point(popover.Bounds.Width, 0), view);
+                Assert.NotNull(right);
+                Assert.True(right.Value.X <= view.Bounds.Width + 0.1, "the session popover leaves the view");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Session_labels_do_not_repeat_the_kind()
+    {
+        Assert.Equal("GNOME · Wayland", new GreeterSessionItem("GNOME", "Wayland").Label);
+        Assert.Equal("Sway · Wayland", new GreeterSessionItem("Sway", "Wayland").Label);
+        Assert.Equal("GNOME on Xorg", new GreeterSessionItem("GNOME on Xorg", "X11").Label);
     }
 
     private static void Settle(Window window)

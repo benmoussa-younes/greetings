@@ -109,6 +109,40 @@ public sealed class DesktopSessionDirectoryTests : IDisposable
     }
 
     [Fact]
+    public void Aliased_sessions_with_the_same_command_and_desktop_name_keep_the_shorter_name()
+    {
+        File.WriteAllText(
+            Path.Combine(_wayland, "gnome.desktop"),
+            "[Desktop Entry]\nName=GNOME\nExec=/usr/bin/gnome-session\nDesktopNames=GNOME\n");
+        File.WriteAllText(
+            Path.Combine(_wayland, "gnome-wayland.desktop"),
+            "[Desktop Entry]\nName=GNOME on Wayland\nExec=/usr/bin/gnome-session\nDesktopNames=GNOME\n");
+        File.WriteAllText(
+            Path.Combine(_x11, "gnome-xorg.desktop"),
+            "[Desktop Entry]\nName=GNOME on Xorg\nExec=/usr/bin/gnome-session\nDesktopNames=GNOME\n");
+
+        var sessions = new DesktopSessionDirectory([_wayland], [_x11]).Read();
+
+        Assert.Equal(["GNOME", "GNOME on Xorg"], sessions.Value.Select(session => session.Name));
+        Assert.Equal([GreeterSessionKind.Wayland, GreeterSessionKind.X11], sessions.Value.Select(session => session.Kind));
+    }
+
+    [Fact]
+    public void Sessions_with_the_same_command_but_different_desktop_names_stay_separate()
+    {
+        File.WriteAllText(
+            Path.Combine(_wayland, "one.desktop"),
+            "[Desktop Entry]\nName=One\nExec=gnome-session\nDesktopNames=GNOME\n");
+        File.WriteAllText(
+            Path.Combine(_wayland, "two.desktop"),
+            "[Desktop Entry]\nName=Two\nExec=gnome-session\nDesktopNames=KDE\n");
+
+        var sessions = new DesktopSessionDirectory([_wayland], []).Read();
+
+        Assert.Equal(["One", "Two"], sessions.Value.Select(session => session.Name));
+    }
+
+    [Fact]
     public void The_sessions_are_sorted_by_name_inside_a_kind()
     {
         File.WriteAllText(Path.Combine(_wayland, "b.desktop"), "[Desktop Entry]\nName=Beta\nExec=b\n");

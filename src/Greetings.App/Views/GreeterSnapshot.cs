@@ -20,7 +20,20 @@ public sealed record GreeterUserItem(string Name, string DisplayName)
 
 public sealed record GreeterSessionItem(string Name, string Kind)
 {
-    public string Label => Kind.Length == 0 ? Name : $"{Name} · {Kind}";
+    public string Label
+    {
+        get
+        {
+            if (Kind.Length == 0
+                || Name.Contains(Kind, StringComparison.OrdinalIgnoreCase)
+                || (Kind == "X11" && Name.Contains("Xorg", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Name;
+            }
+
+            return $"{Name} · {Kind}";
+        }
+    }
 }
 
 public sealed record GreeterSnapshot
@@ -58,6 +71,48 @@ public sealed record GreeterSnapshot
     public bool HasConfirmation => Confirmation is not null;
 
     public bool ShowSessionChoice => Sessions.Count > 1;
+
+    public bool ShowUserRail => Users.Count > 1;
+
+    public GreeterUserItem? SelectedUserItem
+    {
+        get
+        {
+            for (var index = 0; index < Users.Count; index++)
+            {
+                if (Users[index].Name == SelectedUser)
+                {
+                    return Users[index];
+                }
+            }
+
+            return Users.Count > 0 ? Users[0] : null;
+        }
+    }
+
+    public string SelectedUserInitial => SelectedUserItem?.Initial ?? "?";
+
+    public string SelectedUserDisplayName => SelectedUserItem?.DisplayName ?? string.Empty;
+
+    public string SelectedUserAccount => SelectedUserItem?.Name ?? string.Empty;
+
+    public GreeterSessionItem? SelectedSessionItem
+    {
+        get
+        {
+            for (var index = 0; index < Sessions.Count; index++)
+            {
+                if (Sessions[index].Name == SelectedSession)
+                {
+                    return Sessions[index];
+                }
+            }
+
+            return Sessions.Count > 0 ? Sessions[0] : null;
+        }
+    }
+
+    public string SelectedSessionLabel => SelectedSessionItem?.Label ?? string.Empty;
 
     public bool HasBattery => !string.IsNullOrEmpty(BatteryLine);
 

@@ -30,6 +30,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         CancelButton.Click += OnCancelClick;
         UserList.SelectionChanged += OnUserSelectionChanged;
         SessionList.SelectionChanged += OnSessionSelectionChanged;
+        SessionButton.Click += OnSessionClick;
         CardBorder.PointerPressed += OnCardPressed;
         RevealButton.Click += OnRevealClick;
     }
@@ -79,6 +80,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             _rendering = false;
         }
 
+        if (!snapshot.ShowSessionChoice || snapshot.Busy)
+        {
+            SessionPopover.IsVisible = false;
+        }
+
         if (!hadConfirmation && snapshot.HasConfirmation)
         {
             CancelButton.Focus();
@@ -109,7 +115,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     internal void SetHover(string? name)
     {
-        foreach (var button in new[] { SignInButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton })
+        foreach (var button in new[] { SignInButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton, SessionButton })
         {
             button.Classes.Set("hover", button.Name == name);
         }
@@ -378,6 +384,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         UserSelected?.Invoke(user.Name);
     }
 
+    private void OnSessionClick(object? sender, RoutedEventArgs e)
+    {
+        SessionPopover.IsVisible = SessionButton.IsEffectivelyVisible && !SessionPopover.IsVisible;
+    }
+
     private void OnSessionSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_rendering || SessionList.SelectedItem is not GreeterSessionItem session)
@@ -385,6 +396,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             return;
         }
 
+        SessionPopover.IsVisible = false;
         SessionSelected?.Invoke(session.Name);
     }
 }
