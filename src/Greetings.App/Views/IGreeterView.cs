@@ -19,6 +19,10 @@ public interface IGreeterView : IView
 
     event Action<string>? CommandInvoked;
 
+    event Action<int>? BrightnessChanged;
+
+    event Action<int>? AudioChanged;
+
     void Render(GreeterSnapshot snapshot);
 
     void ClearPassword();

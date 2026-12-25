@@ -54,9 +54,17 @@ public sealed record GreeterSnapshot
 
     public string? SelectedSession { get; init; }
 
-    public string? StatusLine { get; init; }
-
     public string? BatteryLine { get; init; }
+
+    public bool ShowNetwork { get; init; }
+
+    public bool NetworkIsWireless { get; init; }
+
+    public string? NetworkLine { get; init; }
+
+    public int? BrightnessPercent { get; init; }
+
+    public int? AudioPercent { get; init; }
 
     public string? Banner { get; init; }
 
@@ -115,6 +123,18 @@ public sealed record GreeterSnapshot
     public string SelectedSessionLabel => SelectedSessionItem?.Label ?? string.Empty;
 
     public bool HasBattery => !string.IsNullOrEmpty(BatteryLine);
+
+    public bool ShowBrightness => BrightnessPercent is not null;
+
+    public bool ShowAudio => AudioPercent is not null;
+
+    public double BrightnessSliderValue => BrightnessPercent ?? 0;
+
+    public double AudioSliderValue => AudioPercent ?? 0;
+
+    public string BrightnessValue => BrightnessPercent is null ? string.Empty : $"{BrightnessPercent.Value} %";
+
+    public string AudioValue => AudioPercent is null ? string.Empty : $"{AudioPercent.Value} %";
 
     public CommandSet Commands { get; init; } = CommandSet.Empty;
 }

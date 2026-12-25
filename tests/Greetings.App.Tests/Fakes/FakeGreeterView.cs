@@ -36,6 +36,10 @@ internal sealed class FakeGreeterView : IGreeterView
 
     public event Action<string>? CommandInvoked;
 
+    public event Action<int>? BrightnessChanged;
+
+    public event Action<int>? AudioChanged;
+
     public void SetBusy(bool busy) => Busy = busy;
 
     public void ShowError(CoreError error) => Errors.Add(error);
@@ -67,4 +71,8 @@ internal sealed class FakeGreeterView : IGreeterView
     internal void ChooseSession(string name) => SessionSelected?.Invoke(name);
 
     internal void Invoke(string command) => CommandInvoked?.Invoke(command);
+
+    internal void ChangeBrightness(int percent) => BrightnessChanged?.Invoke(percent);
+
+    internal void ChangeAudio(int percent) => AudioChanged?.Invoke(percent);
 }

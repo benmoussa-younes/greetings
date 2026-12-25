@@ -8,6 +8,7 @@ using Core.Results;
 using Greetings.App.Views;
 using Greetings.Core.Adapters;
 using Greetings.Core.Branding;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using Greetings.Core.Models;
 
@@ -28,6 +29,10 @@ public sealed record GreeterPresenterOptions
     public required BrandingLoader Branding { get; init; }
 
     public required IPowerService Power { get; init; }
+
+    public IQuickControl Controls { get; init; } = UnavailableQuickControl.Instance;
+
+    public INetworkStatusReader Network { get; init; } = NoNetworkStatusReader.Instance;
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
@@ -70,6 +75,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.UserSelected += OnUserSelected;
         View.SessionSelected += OnSessionSelected;
         View.CommandInvoked += OnCommandInvoked;
+        View.BrightnessChanged += OnBrightnessChanged;
+        View.AudioChanged += OnAudioChanged;
     }
 
     public event Action? SessionStarted;
@@ -103,6 +110,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         View.UserSelected -= OnUserSelected;
         View.SessionSelected -= OnSessionSelected;
         View.CommandInvoked -= OnCommandInvoked;
+        View.BrightnessChanged -= OnBrightnessChanged;
+        View.AudioChanged -= OnAudioChanged;
         View.ClearPassword();
         await StopAsync().ConfigureAwait(true);
         _lifetime.Dispose();
@@ -134,39 +143,19 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     {
         var status = await Task.Run(async () => await _options.Status.ReadAsync(cancellationToken).ConfigureAwait(false), cancellationToken)
             .ConfigureAwait(true);
-
+        var quick = await Task.Run(async () => await _options.Controls.ReadAsync(cancellationToken).ConfigureAwait(false), cancellationToken)
+            .ConfigureAwait(true);
+        var network = _options.Network.Read();
+        var controls = quick.ValueOr(QuickStatus.Unavailable);
         _snapshot = _snapshot with
         {
-            StatusLine = DescribeStatus(status),
             BatteryLine = DescribeBattery(status.Battery),
+            ShowNetwork = network.IsConnected,
+            NetworkIsWireless = network.IsWireless,
+            NetworkLine = network.Line,
+            BrightnessPercent = controls.BrightnessPercent,
+            AudioPercent = controls.AudioPercent,
         };
-    }
-
-    internal static string? DescribeStatus(SystemStatus status)
-    {
-        ArgumentNullException.ThrowIfNull(status);
-
-        var parts = new List<string>(3);
-        if (status.HasLoad)
-        {
-            parts.Add(string.Format(CultureInfo.InvariantCulture, "Load {0:0.00} {1:0.00} {2:0.00}", status.LoadOne, status.LoadFive, status.LoadFifteen));
-        }
-
-        if (status.HasMemory)
-        {
-            parts.Add(string.Format(
-                CultureInfo.InvariantCulture,
-                "Memory {0:0.0} / {1:0.0} GB",
-                status.MemoryUsedBytes!.Value / 1073741824.0,
-                status.MemoryTotalBytes!.Value / 1073741824.0));
-        }
-
-        if (status.Uptime is { } uptime)
-        {
-            parts.Add(string.Format(CultureInfo.InvariantCulture, "Up {0} h {1:00} min", (int)uptime.TotalHours, uptime.Minutes));
-        }
-
-        return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 
     internal static string? DescribeBattery(BatteryStatus? battery)
@@ -176,10 +165,16 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             return null;
         }
 
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            battery.IsCharging ? "Battery {0} % · charging" : "Battery {0} %",
-            battery.WholePercentage);
+        var state = battery.State switch
+        {
+            BatteryState.Charging or BatteryState.Full or BatteryState.PendingCharge => "charging",
+            BatteryState.Discharging or BatteryState.PendingDischarge => "discharging",
+            BatteryState.Empty => "empty",
+            _ => null,
+        };
+        return state is null
+            ? string.Format(CultureInfo.InvariantCulture, "Battery {0} %", battery.WholePercentage)
+            : string.Format(CultureInfo.InvariantCulture, "Battery {0} % · {1}", battery.WholePercentage, state);
     }
 
     private async Task LoadAsync(CancellationToken cancellationToken)
@@ -489,6 +484,46 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         }
 
         Dispatch(() => SelectSessionAsync(sessionName));
+    }
+
+    private void OnBrightnessChanged(int percent)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        {
+            return;
+        }
+
+        Dispatch(() => SetLevelAsync(percent, brightness: true));
+    }
+
+    private void OnAudioChanged(int percent)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        {
+            return;
+        }
+
+        Dispatch(() => SetLevelAsync(percent, brightness: false));
+    }
+
+    private async Task SetLevelAsync(int percent, bool brightness)
+    {
+        var clamped = Math.Clamp(percent, 0, 100);
+        var outcome = brightness
+            ? await _options.Controls.SetBrightnessAsync(clamped, _lifetime.Token).ConfigureAwait(true)
+            : await _options.Controls.SetAudioAsync(clamped, _lifetime.Token).ConfigureAwait(true);
+        if (outcome.TryGetError(out var error))
+        {
+            Fail(error);
+            return;
+        }
+
+        _snapshot = _snapshot with
+        {
+            BrightnessPercent = outcome.Value.BrightnessPercent,
+            AudioPercent = outcome.Value.AudioPercent,
+        };
+        Render();
     }
 
     private Task SelectSessionAsync(string sessionName)

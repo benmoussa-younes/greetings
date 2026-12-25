@@ -35,8 +35,8 @@ public sealed class GreeterViewTests
                 Assert.Equal("Saturday 12 December 2026", view.FindControl<TextBlock>("DateText")!.Text);
                 Assert.Equal(2, view.FindControl<ListBox>("UserList")!.ItemCount);
                 Assert.Equal(2, view.FindControl<ListBox>("SessionList")!.ItemCount);
-                Assert.Equal("Load 0.50 · Up 2 h 05 min", view.FindControl<TextBlock>("StatusText")!.Text);
                 Assert.Equal("Battery 82 %", view.FindControl<TextBlock>("BatteryText")!.Text);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
                 Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
             }
             finally
@@ -451,13 +451,15 @@ public sealed class GreeterViewTests
             try
             {
                 view.Render(Snapshot() with { BatteryLine = null });
+                Settle(window);
 
-                Assert.False(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
-                Assert.True(view.FindControl<TextBlock>("StatusText")!.IsVisible);
+                Assert.False(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
 
                 view.Render(Snapshot());
+                Settle(window);
 
-                Assert.True(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
+                Assert.True(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
             }
             finally
             {
@@ -1028,6 +1030,159 @@ public sealed class GreeterViewTests
     }
 
     [Fact]
+    public async Task The_status_stack_orders_the_glyphs_left_of_power_and_hides_absent_hardware()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot());
+                Settle(window);
+                var bar = view.FindControl<StackPanel>("StatusBar")!;
+                var buttons = bar.Children.OfType<Button>().ToArray();
+                Assert.Equal(
+                    ["NetworkButton", "BrightnessButton", "AudioButton", "BatteryButton", "PowerButton"],
+                    buttons.Select(button => button.Name));
+                Assert.All(buttons, button => Assert.True(button.Bounds.Width > 0));
+                var xs = buttons.Select(button => button.TranslatePoint(new Point(0, 0), view)!.Value.X).ToArray();
+                Assert.Equal(xs.OrderBy(x => x), xs);
+
+                view.Render(StatusSnapshot() with
+                {
+                    ShowNetwork = false,
+                    BrightnessPercent = null,
+                    AudioPercent = null,
+                    BatteryLine = null,
+                });
+                Settle(window);
+
+                Assert.False(view.FindControl<Button>("NetworkButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("BrightnessButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("AudioButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsEffectivelyVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_battery_glyph_shows_percent_and_status_on_hover()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot());
+                Settle(window);
+                var readout = view.FindControl<Border>("BatteryReadout")!;
+                Assert.False(readout.IsVisible);
+
+                view.SetHover("BatteryButton");
+                Settle(window);
+                Assert.True(readout.IsVisible);
+                Assert.Equal("Battery 80 % · charging", view.FindControl<TextBlock>("BatteryText")!.Text);
+
+                view.SetHover("PowerButton");
+                Settle(window);
+                Assert.False(readout.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_brightness_and_audio_popovers_set_percent_from_slider_and_keyboard()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var brightness = new List<int>();
+                var audio = new List<int>();
+                view.BrightnessChanged += brightness.Add;
+                view.AudioChanged += audio.Add;
+                view.Render(StatusSnapshot());
+                Settle(window);
+
+                view.FindControl<Button>("BrightnessButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                Assert.Equal("60 %", view.FindControl<TextBlock>("BrightnessValue")!.Text);
+                view.FindControl<Slider>("BrightnessSlider")!.Value = 75;
+                Assert.Equal([75], brightness);
+
+                view.Render(StatusSnapshot() with { BrightnessPercent = 75 });
+                Settle(window);
+                view.Navigate(GreeterKey.Left);
+                Assert.Equal([75, 70], brightness);
+                view.Render(StatusSnapshot() with { BrightnessPercent = 70 });
+                view.Navigate(GreeterKey.Right);
+                Assert.Equal([75, 70, 75], brightness);
+                view.Navigate(GreeterKey.Escape);
+                Assert.False(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+
+                view.FindControl<Button>("AudioButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("AudioPopover")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                view.FindControl<Slider>("AudioSlider")!.Value = 25;
+                Assert.Equal([25], audio);
+                view.Render(StatusSnapshot() with { AudioPercent = 25 });
+                view.Navigate(GreeterKey.Left);
+                Assert.Equal([25, 20], audio);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_includes_the_visible_status_glyphs_before_power()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                });
+                Settle(window);
+                view.FocusPassword();
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("BrightnessButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("AudioButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Session_labels_do_not_repeat_the_kind()
     {
         Assert.Equal("GNOME · Wayland", new GreeterSessionItem("GNOME", "Wayland").Label);
@@ -1052,6 +1207,16 @@ public sealed class GreeterViewTests
         return (window, view);
     }
 
+    private static GreeterSnapshot StatusSnapshot() => Snapshot() with
+    {
+        BatteryLine = "Battery 80 % · charging",
+        ShowNetwork = true,
+        NetworkIsWireless = true,
+        NetworkLine = "Wi-Fi connected",
+        BrightnessPercent = 60,
+        AudioPercent = 40,
+    };
+
     private static GreeterSnapshot Snapshot(string? banner = null) => new()
     {
         Title = "Welcome",
@@ -1069,7 +1234,6 @@ public sealed class GreeterViewTests
             new GreeterSessionItem("XFCE", "X11"),
         ],
         SelectedSession = "Sway",
-        StatusLine = "Load 0.50 · Up 2 h 05 min",
         BatteryLine = "Battery 82 %",
         Banner = banner,
     };

@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Text;
 using Core.Results;
 using Greetings.Core.Adapters;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using Greetings.Core.Models;
 
@@ -52,6 +53,49 @@ internal sealed class FakeLastSessions : ILastSessionStore
         _sessions[userName] = sessionName;
         return Result<string>.Success(userName);
     }
+}
+
+internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
+{
+    internal QuickStatus Status { get; private set; } = initial;
+
+    internal List<int> BrightnessSets { get; } = [];
+
+    internal List<int> AudioSets { get; } = [];
+
+    internal CoreError? Failure { get; set; }
+
+    public ValueTask<Result<QuickStatus>> ReadAsync(CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+
+    public ValueTask<Result<QuickStatus>> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
+    {
+        if (Failure is { } failure)
+        {
+            return ValueTask.FromResult(Result<QuickStatus>.Failure(failure));
+        }
+
+        BrightnessSets.Add(percent);
+        Status = Status with { BrightnessPercent = Math.Clamp(percent, 0, 100) };
+        return ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+    }
+
+    public ValueTask<Result<QuickStatus>> SetAudioAsync(int percent, CancellationToken cancellationToken = default)
+    {
+        if (Failure is { } failure)
+        {
+            return ValueTask.FromResult(Result<QuickStatus>.Failure(failure));
+        }
+
+        AudioSets.Add(percent);
+        Status = Status with { AudioPercent = Math.Clamp(percent, 0, 100) };
+        return ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+    }
+}
+
+internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkStatusReader
+{
+    public NetworkStatus Read() => status;
 }
 
 internal sealed class FakeBatteryReader(BatteryStatus? battery) : IBatteryReader

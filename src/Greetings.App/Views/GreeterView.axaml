@@ -173,6 +173,23 @@
     <Style Selector="Button#CancelButton:pointerover">
       <Setter Property="Opacity" Value="0.9" />
     </Style>
+    <Style Selector="Button.status">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.status:pointerover, Button.status.hover">
+      <Setter Property="Background" Value="{DynamicResource GreeterSurface}" />
+    </Style>
+    <Style Selector="Button.status:focus">
+      <Setter Property="BorderBrush" Value="{DynamicResource GreeterAccent}" />
+    </Style>
   </UserControl.Styles>
   <Grid>
     <Border Background="#990E1815" IsHitTestVisible="False" />
@@ -200,18 +217,84 @@
                      Foreground="{DynamicResource GreeterMuted}"
                      Margin="2,0,0,0" />
         </StackPanel>
-        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4">
-          <TextBlock x:Name="StatusText"
-                     Text="{Binding StatusLine}"
-                     FontSize="13"
-                     Foreground="{DynamicResource GreeterMuted}"
-                     HorizontalAlignment="Right" />
-          <TextBlock x:Name="BatteryText"
-                     Text="{Binding BatteryLine}"
-                     FontSize="13"
-                     Foreground="{DynamicResource GreeterMuted}"
-                     HorizontalAlignment="Right"
-                     IsVisible="{Binding HasBattery}" />
+        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="8">
+          <StackPanel x:Name="StatusBar" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="NetworkButton" Classes="status" IsVisible="{Binding ShowNetwork}" IsEnabled="{Binding !Busy}">
+              <Panel Width="22" Height="22">
+                <Path Width="22"
+                      Height="22"
+                      Stretch="Uniform"
+                      Data="M1 7 C5 3 17 3 21 7 M4 11 C7 8 15 8 18 11 M8 15 C9.5 13.5 12.5 13.5 14 15 M10.2 17.2 A0.8 0.8 0 1 0 11.8 17.2 A0.8 0.8 0 1 0 10.2 17.2"
+                      Stroke="{DynamicResource GreeterText}"
+                      StrokeThickness="1.8"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      IsVisible="{Binding NetworkIsWireless}" />
+                <Path Width="22"
+                      Height="22"
+                      Stretch="Uniform"
+                      Data="M2 5 L20 5 L20 13 L2 13 Z M5 13 L5 18 L17 18 L17 13 M7 17 L7 20 M15 17 L15 20"
+                      Stroke="{DynamicResource GreeterText}"
+                      StrokeThickness="1.8"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      IsVisible="{Binding !NetworkIsWireless}" />
+              </Panel>
+            </Button>
+            <Button x:Name="BrightnessButton" Classes="status" IsVisible="{Binding ShowBrightness}" IsEnabled="{Binding !Busy}">
+              <Path Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    Data="M7 11 A4 4 0 1 0 15 11 A4 4 0 1 0 7 11 M11 1 L11 3 M11 19 L11 21 M1 11 L3 11 M19 11 L21 11 M3.9 3.9 L5.3 5.3 M16.7 16.7 L18.1 18.1 M3.9 18.1 L5.3 16.7 M16.7 5.3 L18.1 3.9"
+                    Stroke="{DynamicResource GreeterText}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Button>
+            <Button x:Name="AudioButton" Classes="status" IsVisible="{Binding ShowAudio}" IsEnabled="{Binding !Busy}">
+              <Path Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    Data="M3 8 L7 8 L12 4 L12 18 L7 14 L3 14 Z M15 8 C17 10 17 12 15 14 M17.5 5.5 C21 8.5 21 13.5 17.5 16.5"
+                    Stroke="{DynamicResource GreeterText}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Button>
+            <Button x:Name="BatteryButton" Classes="status" IsVisible="{Binding HasBattery}" IsEnabled="{Binding !Busy}">
+              <Path Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    Data="M2 7 L17 7 L17 15 L2 15 Z M18 10 L20 10 L20 12 L18 12 Z"
+                    Stroke="{DynamicResource GreeterText}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Button>
+            <Button x:Name="PowerButton" Classes="status" IsEnabled="{Binding !Busy}">
+              <Path Width="20"
+                    Height="20"
+                    Stretch="Uniform"
+                    Data="M10 2 L10 10 M4.8 4.2 A7.5 7.5 0 1 0 15.2 4.2"
+                    Stroke="{DynamicResource GreeterText}"
+                    StrokeThickness="2"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round" />
+            </Button>
+          </StackPanel>
+          <Border x:Name="BatteryReadout"
+                  HorizontalAlignment="Right"
+                  Background="{DynamicResource GreeterSurface}"
+                  BorderBrush="{DynamicResource GreeterRuleStrong}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="10,6"
+                  IsVisible="False">
+            <TextBlock x:Name="BatteryText"
+                       Text="{Binding BatteryLine}"
+                       FontSize="13"
+                       Foreground="{DynamicResource GreeterText}" />
+          </Border>
         </StackPanel>
       </Grid>
       <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -515,36 +598,6 @@
                Height="64"
                HorizontalAlignment="Center"
                VerticalAlignment="Bottom" />
-        <Button x:Name="PowerButton"
-                Grid.Column="2"
-                Height="40"
-                Padding="12,6"
-                CornerRadius="8"
-                FontSize="14"
-                FontWeight="Medium"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                IsEnabled="{Binding !Busy}">
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Path Width="15"
-                  Height="15"
-                  Data="M7.5 1 L7.5 7.5 M3.6 3 A5.8 5.8 0 1 0 11.4 3"
-                  Stroke="{DynamicResource GreeterMuted}"
-                  StrokeThickness="1.8"
-                  StrokeLineCap="Round"
-                  StrokeJoin="Round"
-                  VerticalAlignment="Center" />
-            <TextBlock Text="Power" VerticalAlignment="Center" />
-            <Path Width="10"
-                  Height="6"
-                  Data="M1 1 L5 5 L9 1"
-                  Stroke="{DynamicResource GreeterMuted}"
-                  StrokeThickness="1.6"
-                  StrokeLineCap="Round"
-                  StrokeJoin="Round"
-                  VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
       </Grid>
     </Grid>
     <Border x:Name="SessionPopover"
@@ -595,8 +648,8 @@
     <Border x:Name="PowerPopover"
             Width="236"
             HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Margin="0,0,96,108"
+            VerticalAlignment="Top"
+            Margin="0,116,96,0"
             Background="{DynamicResource GreeterSurface}"
             BorderBrush="{DynamicResource GreeterRuleStrong}"
             BorderThickness="1"
@@ -647,6 +700,74 @@
                        VerticalAlignment="Center" />
           </Grid>
         </Button>
+      </StackPanel>
+    </Border>
+    <Border x:Name="BrightnessPopover"
+            Width="260"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Margin="0,116,96,0"
+            Background="{DynamicResource GreeterSurface}"
+            BorderBrush="{DynamicResource GreeterRuleStrong}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="14"
+            BoxShadow="0 16 40 0 #90000000"
+            IsVisible="False">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Brightness"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource GreeterMuted}" />
+          <TextBlock x:Name="BrightnessValue"
+                     Grid.Column="1"
+                     Text="{Binding BrightnessValue}"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource GreeterText}" />
+        </Grid>
+        <Slider x:Name="BrightnessSlider"
+                Minimum="0"
+                Maximum="100"
+                SmallChange="5"
+                LargeChange="10"
+                Value="{Binding BrightnessSliderValue, Mode=OneWay}"
+                IsEnabled="{Binding !Busy}" />
+      </StackPanel>
+    </Border>
+    <Border x:Name="AudioPopover"
+            Width="260"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Margin="0,116,96,0"
+            Background="{DynamicResource GreeterSurface}"
+            BorderBrush="{DynamicResource GreeterRuleStrong}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="14"
+            BoxShadow="0 16 40 0 #90000000"
+            IsVisible="False">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Audio"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource GreeterMuted}" />
+          <TextBlock x:Name="AudioValue"
+                     Grid.Column="1"
+                     Text="{Binding AudioValue}"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource GreeterText}" />
+        </Grid>
+        <Slider x:Name="AudioSlider"
+                Minimum="0"
+                Maximum="100"
+                SmallChange="5"
+                LargeChange="10"
+                Value="{Binding AudioSliderValue, Mode=OneWay}"
+                IsEnabled="{Binding !Busy}" />
       </StackPanel>
     </Border>
   </Grid>

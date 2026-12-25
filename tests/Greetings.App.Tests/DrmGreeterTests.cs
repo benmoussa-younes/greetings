@@ -196,6 +196,76 @@ public sealed class DrmGreeterTests
     }
 
     [Fact]
+    public async Task A_click_on_the_brightness_slider_sets_the_level_and_battery_hover_shows_the_readout()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var brightness = new List<int>();
+                greeter.View.BrightnessChanged += brightness.Add;
+                greeter.View.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                    BatteryLine = "Battery 80 % · charging",
+                    BrightnessPercent = 50,
+                    AudioPercent = 40,
+                });
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                var battery = greeter.View.FindControl<Button>("BatteryButton")!;
+                var batteryCenter = battery.TranslatePoint(new Point(battery.Bounds.Width / 2, battery.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(batteryCenter);
+                greeter.MoveCursor(batteryCenter.Value - greeter.Cursor);
+                Assert.True(greeter.View.FindControl<Border>("BatteryReadout")!.IsVisible);
+                greeter.MoveCursor(new Point(2, 2) - greeter.Cursor);
+                Assert.False(greeter.View.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                var brightnessButton = greeter.View.FindControl<Button>("BrightnessButton")!;
+                var buttonCenter = brightnessButton.TranslatePoint(new Point(brightnessButton.Bounds.Width / 2, brightnessButton.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(buttonCenter);
+                greeter.MoveCursor(buttonCenter.Value - greeter.Cursor);
+                greeter.Click();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                Assert.True(greeter.View.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                var slider = greeter.View.FindControl<Slider>("BrightnessSlider")!;
+                Assert.True(slider.Bounds.Width > 0, "the brightness slider has no layout");
+                var point = slider.TranslatePoint(new Point(slider.Bounds.Width * 0.25, slider.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(point);
+                greeter.MoveCursor(point.Value - greeter.Cursor);
+                greeter.Click();
+
+                var applied = Assert.Single(brightness);
+                Assert.InRange(applied, 23, 27);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public async Task A_click_with_the_cursor_over_another_account_selects_it()
     {
         await HeadlessTestSession.RunAsync(() =>

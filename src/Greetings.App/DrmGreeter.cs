@@ -108,6 +108,19 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
     {
         Center();
         var hit = View.InputHitTest(_cursor) as Control;
+        var slider = hit as Slider ?? hit?.FindAncestorOfType<Slider>();
+        if (slider is { IsEnabled: true } && slider.Bounds.Width > 0)
+        {
+            var local = View.TranslatePoint(_cursor, slider);
+            if (local is { } point)
+            {
+                var fraction = Math.Clamp(point.X / slider.Bounds.Width, 0, 1);
+                slider.Value = slider.Minimum + (fraction * (slider.Maximum - slider.Minimum));
+            }
+
+            return;
+        }
+
         var button = hit as Button ?? hit?.FindAncestorOfType<Button>();
         var item = hit as ListBoxItem ?? hit?.FindAncestorOfType<ListBoxItem>();
         if (button is not null)

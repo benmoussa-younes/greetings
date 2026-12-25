@@ -7,6 +7,7 @@ using Greetings.App.Tests.Fakes;
 using Greetings.App.Views;
 using Greetings.Core.Adapters;
 using Greetings.Core.Branding;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using Greetings.Core.Models;
 
@@ -299,8 +300,10 @@ public sealed class GreeterPresenterTests
 
         Assert.Equal("09:05", harness.View.Last.Clock);
         Assert.Equal("Saturday 12 December 2026", harness.View.Last.Date);
-        Assert.Equal("Load 0.50 0.40 0.30 · Memory 4.0 / 16.0 GB · Up 2 h 05 min", harness.View.Last.StatusLine);
-        Assert.Equal("Battery 82 %", harness.View.Last.BatteryLine);
+        Assert.Equal("Battery 82 % · discharging", harness.View.Last.BatteryLine);
+        Assert.False(harness.View.Last.ShowNetwork);
+        Assert.Null(harness.View.Last.BrightnessPercent);
+        Assert.Null(harness.View.Last.AudioPercent);
     }
 
     [Fact]
@@ -525,10 +528,60 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task The_status_reads_quick_controls_and_network()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(75, 64));
+        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wireless));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls, Network = network }.Build();
+
+        await harness.Presenter.InitializeAsync();
+
+        Assert.Equal(75, harness.View.Last.BrightnessPercent);
+        Assert.Equal(64, harness.View.Last.AudioPercent);
+        Assert.True(harness.View.Last.ShowNetwork);
+        Assert.True(harness.View.Last.NetworkIsWireless);
+        Assert.Equal("Wi-Fi connected", harness.View.Last.NetworkLine);
+    }
+
+    [Fact]
+    public async Task Brightness_and_audio_changes_go_through_the_control_service()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(80);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 80);
+        harness.View.ChangeAudio(25);
+        await WaitUntilAsync(() => harness.View.Last.AudioPercent == 25);
+
+        Assert.Equal([80], controls.BrightnessSets);
+        Assert.Equal([25], controls.AudioSets);
+        Assert.Equal(80, harness.View.Last.BrightnessPercent);
+        Assert.Equal(25, harness.View.Last.AudioPercent);
+    }
+
+    [Fact]
+    public async Task A_failed_quick_control_shows_the_banner()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30))
+        {
+            Failure = new CoreError(ControlErrorCodes.Failed, "brightness refused"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(10);
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("brightness refused", harness.View.Last.Banner);
+    }
+
+    [Fact]
     public void A_status_without_any_reading_is_not_a_line()
     {
-        Assert.Null(GreeterPresenter.DescribeStatus(SystemStatus.Empty));
         Assert.Null(GreeterPresenter.DescribeBattery(null));
+        Assert.Equal("Battery 80 % · charging", GreeterPresenter.DescribeBattery(new BatteryStatus(BatteryState.PendingCharge, 80)));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -560,6 +613,10 @@ public sealed class GreeterPresenterTests
         private readonly CoreError? _connectError;
         private readonly BatteryStatus? _battery;
         private readonly bool _hasBattery;
+
+        internal IQuickControl Controls { get; set; } = UnavailableQuickControl.Instance;
+
+        internal INetworkStatusReader Network { get; set; } = NoNetworkStatusReader.Instance;
 
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
         {
@@ -615,6 +672,8 @@ public sealed class GreeterPresenterTests
                         16L * 1024 * 1024 * 1024,
                         null)),
                     new FakeBatteryReader(battery)),
+                Controls = Controls,
+                Network = Network,
                 LastSessions = lastSessions,
                 Power = power,
                 Branding = new BrandingLoader("/srv/absent/branding.json"),
