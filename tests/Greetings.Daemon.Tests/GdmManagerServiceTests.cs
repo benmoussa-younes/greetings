@@ -17,4 +17,17 @@ public sealed class GdmManagerServiceTests
         Assert.False(GdmManagerService.Allows(null, "tester", 1000, 1000));
         Assert.False(GdmManagerService.Allows("tester", "", 1000, 1000));
     }
+
+    [Fact]
+    public void A_transient_display_is_created_only_without_a_running_session()
+    {
+        var idle = GdmManagerService.CreateTransientDisplay(null);
+        Assert.True(idle.IsSuccess);
+        Assert.Equal(GdmManagerService.TransientDisplayPath, idle.Value);
+
+        var running = GdmManagerService.CreateTransientDisplay("tester");
+        Assert.True(running.IsFailure);
+        Assert.True(running.TryGetError(out var error));
+        Assert.Equal(GdmManagerService.TransientUnsupportedError, error.Code);
+    }
 }

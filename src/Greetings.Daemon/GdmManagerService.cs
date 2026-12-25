@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.Versioning;
+using Core.Results;
 using Tmds.DBus.Protocol;
 
 namespace Greetings.Daemon;
@@ -12,6 +13,14 @@ internal sealed class GdmManagerService : IDisposable
     internal const string Destination = "org.gnome.DisplayManager";
 
     internal const string ManagerPath = "/org/gnome/DisplayManager/Manager";
+
+    internal const string LocalDisplayFactoryPath = "/org/gnome/DisplayManager/LocalDisplayFactory";
+
+    internal const string LocalDisplayFactoryInterface = "org.gnome.DisplayManager.LocalDisplayFactory";
+
+    internal const string TransientDisplayPath = "/org/gnome/DisplayManager/LocalDisplayFactory/TransientDisplay/1";
+
+    internal const string TransientUnsupportedError = "org.gnome.DisplayManager.Error.NotSupported";
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
@@ -48,6 +57,7 @@ internal sealed class GdmManagerService : IDisposable
             }
 
             connection.AddMethodHandler(new ManagerHandler(address, sessionUser));
+            connection.AddMethodHandler(new LocalDisplayFactoryHandler(sessionUser));
             return new GdmManagerService(connection);
         }
         catch (Exception exception)
@@ -63,7 +73,45 @@ internal sealed class GdmManagerService : IDisposable
         requestedUser == sessionUser &&
         callerUid == targetUid;
 
+    internal static Result<string> CreateTransientDisplay(string? sessionUser) =>
+        sessionUser is null
+            ? Result<string>.Success(TransientDisplayPath)
+            : Result<string>.Failure(new CoreError(
+                TransientUnsupportedError,
+                "Switching users from a running session needs a second virtual terminal; not available yet."));
+
     public void Dispose() => _connection.Dispose();
+
+    private sealed class LocalDisplayFactoryHandler(Func<string?> sessionUser) : IPathMethodHandler
+    {
+        public string Path => LocalDisplayFactoryPath;
+
+        public bool HandlesChildPaths => false;
+
+        public ValueTask HandleMethodAsync(MethodContext context)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+
+            if (context.Request.InterfaceAsString != LocalDisplayFactoryInterface ||
+                context.Request.MemberAsString != "CreateTransientDisplay")
+            {
+                context.ReplyUnknownMethodError();
+                return ValueTask.CompletedTask;
+            }
+
+            var created = CreateTransientDisplay(sessionUser());
+            if (created.TryGetError(out var error))
+            {
+                context.ReplyError(error.Code, error.Message);
+                return ValueTask.CompletedTask;
+            }
+
+            var writer = context.CreateReplyWriter("o");
+            writer.WriteObjectPath(created.Value);
+            context.Reply(writer.CreateMessage());
+            return ValueTask.CompletedTask;
+        }
+    }
 
     private sealed class ManagerHandler(string address, Func<string?> sessionUser) : IPathMethodHandler
     {

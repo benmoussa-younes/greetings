@@ -37,9 +37,10 @@ public sealed class GdmPolicyTests
             Rule("allow", "send_destination", GdmManagerService.Destination, "send_path", GdmManagerService.ManagerPath, "send_interface", "org.gnome.DisplayManager.Manager", "send_member", "RegisterDisplay"),
             Rule("allow", "send_destination", GdmManagerService.Destination, "send_path", GdmManagerService.ManagerPath, "send_interface", "org.freedesktop.DBus.Properties", "send_member", "Get"),
             Rule("allow", "send_destination", GdmManagerService.Destination, "send_path", GdmManagerService.ManagerPath, "send_interface", "org.freedesktop.DBus.Properties", "send_member", "GetAll"),
+            Rule("allow", "send_destination", GdmManagerService.Destination, "send_path", GdmManagerService.LocalDisplayFactoryPath, "send_interface", GdmManagerService.LocalDisplayFactoryInterface, "send_member", "CreateTransientDisplay"),
         };
         var actual = defaultPolicy.Elements().Select(rule => Rule(rule.Name.LocalName, rule)).ToHashSet();
-        Assert.Equal(5, defaultPolicy.Elements().Count());
+        Assert.Equal(6, defaultPolicy.Elements().Count());
         Assert.True(expected.SetEquals(actual));
 
         foreach (var rule in root.Elements().SelectMany(policy => policy.Elements()))
