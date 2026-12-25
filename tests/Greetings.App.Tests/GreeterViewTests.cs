@@ -1040,7 +1040,7 @@ public sealed class GreeterViewTests
                 view.Render(StatusSnapshot());
                 Settle(window);
                 var bar = view.FindControl<StackPanel>("StatusBar")!;
-                Assert.True(bar.Spacing >= 10, $"the status bar spacing is {bar.Spacing}");
+                Assert.Equal(12, bar.Spacing);
                 var buttons = bar.Children.OfType<Button>().ToArray();
                 Assert.Equal(
                     ["NetworkButton", "BrightnessButton", "AudioButton", "BatteryButton", "PowerButton"],
@@ -1054,6 +1054,10 @@ public sealed class GreeterViewTests
                     var center = content.TranslatePoint(new Point(0, content.Bounds.Height / 2), button);
                     Assert.NotNull(center);
                     Assert.Equal(button.Bounds.Height / 2, center.Value.Y, precision: 1);
+                    var path = content as Avalonia.Controls.Shapes.Path ?? content.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(candidate => candidate.IsVisible);
+                    var ink = path.Data!.GetRenderBounds(new Pen(path.Stroke, path.StrokeThickness));
+                    var inkCenter = ink.Y + (ink.Height / 2);
+                    Assert.InRange(inkCenter, 10.0, 12.0);
                 });
                 var xs = buttons.Select(button => button.TranslatePoint(new Point(0, 0), view)!.Value.X).ToArray();
                 Assert.Equal(xs.OrderBy(x => x), xs);
@@ -1137,6 +1141,50 @@ public sealed class GreeterViewTests
                 Settle(window);
                 view.SetHover("NetworkButton");
                 Assert.Equal("Ethernet · enp4s0", view.FindControl<TextBlock>("NetworkText")!.Text);
+
+                view.Render(StatusSnapshot() with { ShowNetwork = false, NetworkLine = null });
+                Settle(window);
+                view.SetHover("NetworkButton");
+                Assert.False(readout.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Native_pointer_hover_shows_and_hides_the_battery_and_network_readouts()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with { NetworkLine = "Wi-Fi · Cafe" });
+                Settle(window);
+                var battery = view.FindControl<Button>("BatteryButton")!;
+                var network = view.FindControl<Button>("NetworkButton")!;
+                var batteryPoint = battery.TranslatePoint(new Point(battery.Bounds.Width / 2, battery.Bounds.Height / 2), window);
+                var networkPoint = network.TranslatePoint(new Point(network.Bounds.Width / 2, network.Bounds.Height / 2), window);
+                Assert.NotNull(batteryPoint);
+                Assert.NotNull(networkPoint);
+
+                window.MouseMove(batteryPoint.Value, RawInputModifiers.None);
+                Settle(window);
+                Assert.True(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+
+                window.MouseMove(networkPoint.Value, RawInputModifiers.None);
+                Settle(window);
+                Assert.True(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                window.MouseMove(new Point(2, 2), RawInputModifiers.None);
+                Settle(window);
+                Assert.False(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
             }
             finally
             {

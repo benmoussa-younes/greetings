@@ -60,7 +60,8 @@ public sealed class DrmGreeterTests
                 Assert.NotNull(powerCenter);
                 greeter.MoveCursor(powerCenter.Value - greeter.Cursor);
                 Assert.Contains("hover", power.Classes);
-                greeter.Click();
+                greeter.PointerDown();
+                greeter.PointerUp();
                 Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.Measure(new Size(1280, 800));

@@ -81,6 +81,52 @@ public sealed class NetworkStatusReaderTests : IDisposable
     }
 
     [Fact]
+    public void The_networkmanager_adapter_follows_device_and_access_point_to_the_ssid()
+    {
+        var client = new FakeNetworkManagerClient
+        {
+            Device = "/org/freedesktop/NetworkManager/Devices/3",
+            AccessPoint = "/org/freedesktop/NetworkManager/AccessPoint/1",
+            Ssid = "CafeWiFi"u8.ToArray(),
+        };
+
+        Assert.Equal("CafeWiFi", NetworkManagerSsid.Read("wlo1", () => client, TimeSpan.FromSeconds(1)));
+        Assert.True(client.Disposed);
+        Assert.Equal(["connect", "device:wlo1", "ap:/org/freedesktop/NetworkManager/Devices/3", "ssid:/org/freedesktop/NetworkManager/AccessPoint/1"], client.Calls);
+    }
+
+    [Fact]
+    public void Missing_device_access_point_or_ssid_falls_back_to_no_ssid()
+    {
+        Assert.Null(NetworkManagerSsid.Read("wlo1", () => new FakeNetworkManagerClient { Device = "/" }, TimeSpan.FromSeconds(1)));
+        Assert.Null(NetworkManagerSsid.Read("wlo1", () => new FakeNetworkManagerClient { Device = "/device", AccessPoint = "/" }, TimeSpan.FromSeconds(1)));
+        Assert.Null(NetworkManagerSsid.Read("wlo1", () => new FakeNetworkManagerClient { Device = "/device", AccessPoint = "/ap", Ssid = [] }, TimeSpan.FromSeconds(1)));
+        Assert.Null(NetworkManagerSsid.Read("", () => new FakeNetworkManagerClient(), TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void A_failing_or_hanging_networkmanager_client_returns_null()
+    {
+        var failing = new FakeNetworkManagerClient { Failure = new IOException("gone") };
+        Assert.Null(NetworkManagerSsid.Read("wlo1", () => failing, TimeSpan.FromSeconds(1)));
+
+        var hanging = new FakeNetworkManagerClient { Hang = true };
+        var started = Environment.TickCount64;
+        Assert.Null(NetworkManagerSsid.Read("wlo1", () => hanging, TimeSpan.FromMilliseconds(50)));
+        Assert.True(Environment.TickCount64 - started < 1_000, "the shared deadline was not honoured");
+        Assert.True(hanging.Disposed);
+    }
+
+    [Fact]
+    public void Ssid_decoding_rejects_empty_invalid_and_control_bytes()
+    {
+        Assert.Equal("Home", NetworkManagerSsid.DecodeSsid("Home"u8.ToArray()));
+        Assert.Null(NetworkManagerSsid.DecodeSsid([]));
+        Assert.Null(NetworkManagerSsid.DecodeSsid([0xFF, 0xFE]));
+        Assert.Null(NetworkManagerSsid.DecodeSsid("Bad\u0007Name"u8.ToArray()));
+    }
+
+    [Fact]
     public void A_missing_root_is_not_connected()
     {
         var status = new NetworkStatusReader(Path.Combine(_root, "absent"), _ => null).Read();
@@ -88,6 +134,73 @@ public sealed class NetworkStatusReaderTests : IDisposable
         Assert.False(status.IsConnected);
     }
 
+
+    private sealed class FakeNetworkManagerClient : INetworkManagerClient
+    {
+        internal string Device { get; set; } = "/device";
+
+        internal string AccessPoint { get; set; } = "/ap";
+
+        internal byte[] Ssid { get; set; } = "Home"u8.ToArray();
+
+        internal Exception? Failure { get; set; }
+
+        internal bool Hang { get; set; }
+
+        internal bool Disposed { get; private set; }
+
+        internal List<string> Calls { get; } = [];
+
+        public void Connect(CancellationToken cancellationToken)
+        {
+            Calls.Add("connect");
+            Wait(cancellationToken);
+            ThrowIfFailed();
+        }
+
+        public string GetDeviceByInterface(string interfaceName, CancellationToken cancellationToken)
+        {
+            Calls.Add("device:" + interfaceName);
+            Wait(cancellationToken);
+            ThrowIfFailed();
+            return Device;
+        }
+
+        public string GetActiveAccessPoint(string device, CancellationToken cancellationToken)
+        {
+            Calls.Add("ap:" + device);
+            Wait(cancellationToken);
+            ThrowIfFailed();
+            return AccessPoint;
+        }
+
+        public byte[] GetSsid(string accessPoint, CancellationToken cancellationToken)
+        {
+            Calls.Add("ssid:" + accessPoint);
+            Wait(cancellationToken);
+            ThrowIfFailed();
+            return Ssid;
+        }
+
+        public void Dispose() => Disposed = true;
+
+        private void Wait(CancellationToken cancellationToken)
+        {
+            if (Hang)
+            {
+                cancellationToken.WaitHandle.WaitOne();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        private void ThrowIfFailed()
+        {
+            if (Failure is { } failure)
+            {
+                throw failure;
+            }
+        }
+    }
 
     private void Interface(string name, string state, string carrier, bool wireless)
     {

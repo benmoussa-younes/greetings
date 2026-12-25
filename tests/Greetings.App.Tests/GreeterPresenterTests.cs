@@ -562,6 +562,25 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task Quick_control_events_before_the_initial_load_are_ignored()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+
+        harness.View.ChangeBrightness(90);
+        harness.View.ChangeAudio(10);
+        await Task.Delay(50);
+
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+
+        await harness.Presenter.InitializeAsync();
+        harness.View.ChangeBrightness(90);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 90);
+        Assert.Equal([90], controls.BrightnessSets);
+    }
+
+    [Fact]
     public async Task A_failed_quick_control_shows_the_banner()
     {
         var controls = new FakeQuickControl(new QuickStatus(50, 30))

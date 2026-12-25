@@ -162,7 +162,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         foreach (var button in new[] { SignInButton, PowerButton, BrightnessButton, AudioButton, NetworkButton, BatteryButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton, SessionButton })
         {
-            var hovered = button.Name == name;
+            var hovered = button.Name == name && button.IsEffectivelyVisible;
             button.Classes.Set("hover", hovered);
             if (ReferenceEquals(button, BatteryButton))
             {
