@@ -143,8 +143,37 @@ public sealed class LoginLoopTests
     [Fact]
     public void The_console_guard_polls_at_a_bounded_low_energy_cadence()
     {
-        Assert.True(LoginLoop.ConsoleGuardIntervalMilliseconds >= 100);
-        Assert.True(LoginLoop.ConsoleClearIntervalMilliseconds >= 1_000);
+        Assert.Equal(100, LoginLoop.ConsoleGuardIntervalMilliseconds);
+        Assert.Equal(1_000, LoginLoop.ConsoleClearIntervalMilliseconds);
+    }
+
+    [Fact]
+    public void The_console_guard_clears_once_per_interval_and_recovers_text_immediately()
+    {
+        using var directory = new TemporaryDirectory();
+        using var loop = NewLoop(directory, out var ownership);
+        Assert.True(loop.OnSessionStarting("tester"));
+        var now = 1_000L;
+        loop.Clock = () => now;
+        var before = ownership.ClearCalls;
+
+        loop.GuardConsole();
+        Assert.Equal(before + 1, ownership.ClearCalls);
+        now = 1_500;
+        loop.GuardConsole();
+        Assert.Equal(before + 1, ownership.ClearCalls);
+        now = 1_999;
+        loop.GuardConsole();
+        Assert.Equal(before + 1, ownership.ClearCalls);
+        now = 2_000;
+        loop.GuardConsole();
+        Assert.Equal(before + 2, ownership.ClearCalls);
+
+        ownership.SetText();
+        now = 2_001;
+        loop.GuardConsole();
+        Assert.Equal(1, ownership.ConsoleMode());
+        Assert.Equal(before + 3, ownership.ClearCalls);
     }
 
     [Fact]

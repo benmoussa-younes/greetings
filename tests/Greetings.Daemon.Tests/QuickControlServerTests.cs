@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.Versioning;
+using Core.Results;
 using Greetings.Core.Control;
 using Greetings.Core.Models;
 
@@ -181,12 +182,12 @@ public sealed class QuickControlServerTests
         var root = Path.Combine(directory.Path, "backlight");
         var first = Path.Combine(root, "a_device");
         var second = Path.Combine(root, "b_device");
-        Directory.CreateDirectory(first);
         Directory.CreateDirectory(second);
-        File.WriteAllText(Path.Combine(first, "brightness"), "100");
-        File.WriteAllText(Path.Combine(first, "max_brightness"), "1000");
         File.WriteAllText(Path.Combine(second, "brightness"), "9");
         File.WriteAllText(Path.Combine(second, "max_brightness"), "10");
+        Directory.CreateDirectory(first);
+        File.WriteAllText(Path.Combine(first, "brightness"), "100");
+        File.WriteAllText(Path.Combine(first, "max_brightness"), "1000");
 
         Assert.Equal(10, Brightness.Read(root));
         Assert.Equal(25, Brightness.Set(root, 25));
@@ -236,20 +237,37 @@ public sealed class QuickControlServerTests
                     System.Net.Sockets.SocketType.Stream,
                     System.Net.Sockets.ProtocolType.Unspecified);
                 await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(controlPath));
-                await socket.SendAsync(new byte[] { 0 });
+                await socket.SendAsync(ControlProtocol.EncodeStatusRequest().Value);
+                var reply = ControlProtocol.DecodeReply(await ReadControlFrameAsync(socket));
+                Assert.True(reply.IsSuccess);
+                Assert.True(reply.Value.IsSuccess);
                 held.Add(socket);
             }
 
-            await Task.Delay(150);
             var refused = await new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500)).ReadAsync();
             Assert.True(refused.IsFailure);
+            Assert.True(refused.TryGetError(out var refusal));
+            Assert.Equal(ControlErrorCodes.Rejected, refusal.Code);
+            Assert.Equal("The quick control service is busy.", refusal.Message);
 
             held[0].Dispose();
             held.RemoveAt(0);
-            await Task.Delay(150);
-            var accepted = await new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500)).ReadAsync();
-            Assert.True(accepted.IsSuccess);
-            Assert.Equal(50, accepted.Value.BrightnessPercent);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            Result<QuickStatus>? accepted = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                var attempt = await new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500)).ReadAsync();
+                if (attempt.IsSuccess)
+                {
+                    accepted = attempt;
+                    break;
+                }
+
+                await Task.Delay(10);
+            }
+
+            Assert.NotNull(accepted);
+            Assert.Equal(50, accepted.Value.Value.BrightnessPercent);
         }
         finally
         {
@@ -315,6 +333,34 @@ public sealed class QuickControlServerTests
             {
                 Directory.Delete(Path, recursive: true);
             }
+        }
+    }
+
+    private static async Task<byte[]> ReadControlFrameAsync(System.Net.Sockets.Socket socket)
+    {
+        var prefix = new byte[ControlProtocol.LengthPrefixBytes];
+        await ReadExactlyAsync(socket, prefix);
+        var length = ControlProtocol.ReadLength(prefix).Value;
+        var payload = new byte[length];
+        await ReadExactlyAsync(socket, payload);
+        var frame = new byte[ControlProtocol.LengthPrefixBytes + payload.Length];
+        prefix.CopyTo(frame, 0);
+        payload.CopyTo(frame, ControlProtocol.LengthPrefixBytes);
+        return frame;
+    }
+
+    private static async Task ReadExactlyAsync(System.Net.Sockets.Socket socket, byte[] buffer)
+    {
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var received = await socket.ReceiveAsync(buffer.AsMemory(read), System.Net.Sockets.SocketFlags.None);
+            if (received <= 0)
+            {
+                throw new IOException("socket closed");
+            }
+
+            read += received;
         }
     }
 

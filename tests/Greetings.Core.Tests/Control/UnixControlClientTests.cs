@@ -101,7 +101,7 @@ public sealed class UnixControlClientTests
     [Fact]
     public async Task A_silent_server_times_out_within_the_budget()
     {
-        using var server = ControlServer.Start(_ => null);
+        using var server = ControlServer.Start(_ => null, holdOpen: true);
         var client = new UnixControlClient(server.Path, TimeSpan.FromMilliseconds(100));
         var started = Stopwatch.StartNew();
 
@@ -111,6 +111,7 @@ public sealed class UnixControlClientTests
         Assert.True(status.IsFailure);
         Assert.True(status.TryGetError(out var error));
         Assert.Equal(ControlErrorCodes.Unavailable, error.Code);
+        Assert.Equal("The quick-control service did not answer in time.", error.Message);
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(2), $"the timeout took {started.Elapsed}");
     }
 
@@ -144,7 +145,7 @@ public sealed class UnixControlClientTests
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
 
-        private ControlServer(string path, Func<byte[], byte[]?> respond)
+        private ControlServer(string path, Func<byte[], byte[]?> respond, bool holdOpen = false)
         {
             Path = path;
             _listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -184,8 +185,12 @@ public sealed class UnixControlClientTests
                             {
                                 await peer.SendAsync(reply, SocketFlags.None).ConfigureAwait(false);
                             }
+                            else if (holdOpen)
+                            {
+                                await Task.Delay(Timeout.Infinite, _stop.Token).ConfigureAwait(false);
+                            }
                         }
-                        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
+                        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
                         {
                         }
                     }
@@ -197,10 +202,10 @@ public sealed class UnixControlClientTests
 
         internal List<byte[]> Requests { get; } = [];
 
-        internal static ControlServer Start(Func<byte[], byte[]?> respond)
+        internal static ControlServer Start(Func<byte[], byte[]?> respond, bool holdOpen = false)
         {
             var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "greetings-control-" + Guid.NewGuid().ToString("N") + ".sock");
-            return new ControlServer(path, respond);
+            return new ControlServer(path, respond, holdOpen);
         }
 
         public void Dispose()

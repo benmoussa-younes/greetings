@@ -294,6 +294,8 @@ public sealed class GreeterViewBehaviorTests
             Assert.Equal("Alice", fixture.Find<TextBlock>("SelectedUserName").Text);
             Assert.Equal("alice", fixture.Find<TextBlock>("SelectedUserAccount").Text);
             Assert.Equal("Sway · Wayland", fixture.View.DataContext is GreeterSnapshot snapshot ? snapshot.SelectedSessionLabel : string.Empty);
+            Assert.Equal(0, fixture.Find<ListBox>("UserList").SelectedIndex);
+            Assert.Equal(0, fixture.Find<ListBox>("SessionList").SelectedIndex);
         });
     }
 

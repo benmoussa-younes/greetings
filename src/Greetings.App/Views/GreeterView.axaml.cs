@@ -566,6 +566,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     private void SelectAccount(string? name)
     {
         var index = IndexOf<GreeterUserItem>(UserList, name, static user => user.Name);
+        if (index < 0 && UserList.ItemCount > 0)
+        {
+            index = 0;
+        }
+
         if (UserList.SelectedIndex != index)
         {
             UserList.SelectedIndex = index;
@@ -575,6 +580,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     private void SelectSession(string? name)
     {
         var index = IndexOf<GreeterSessionItem>(SessionList, name, static session => session.Name);
+        if (index < 0 && SessionList.ItemCount > 0)
+        {
+            index = 0;
+        }
+
         if (SessionList.SelectedIndex != index)
         {
             SessionList.SelectedIndex = index;

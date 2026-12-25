@@ -37,6 +37,12 @@ internal static class QuickControlServer
                 if (!slots.Wait(0, cancellationToken))
                 {
                     Console.Error.WriteLine("greetingsd: the control connection limit was reached.");
+                    var busy = ControlProtocol.EncodeErrorReply(ControlErrorCodes.Rejected, "The quick control service is busy.");
+                    if (busy.IsSuccess)
+                    {
+                        _ = Send(peer, busy.Value);
+                    }
+
                     peer.Dispose();
                     continue;
                 }

@@ -547,11 +547,11 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         {
             _ = terminal.SetGraphics();
             terminal.Clear();
-            _lastConsoleClear = Environment.TickCount64;
+            _lastConsoleClear = Clock();
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = Clock();
         if (now - _lastConsoleClear < ConsoleClearInterval)
         {
             return;
