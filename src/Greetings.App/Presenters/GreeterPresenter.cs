@@ -66,6 +66,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private bool _busy;
     private int _disposed;
 
+    private int _powerRequest;
+
     private int _loaded;
 
     private readonly object _levelGate = new();
@@ -443,24 +445,31 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private async Task RequestPowerAsync(GreeterPowerAction action)
     {
-        if (_busy || action == GreeterPowerAction.None)
+        if (_busy || action == GreeterPowerAction.None || Interlocked.Exchange(ref _powerRequest, 1) != 0)
         {
             return;
         }
 
-        var presence = await _options.Presence.HasConnectedUsersAsync(_lifetime.Token).ConfigureAwait(true);
-        if (_busy || Volatile.Read(ref _disposed) != 0)
+        try
         {
-            return;
-        }
+            var presence = await _options.Presence.HasConnectedUsersAsync(_lifetime.Token).ConfigureAwait(true);
+            if (_busy || Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
 
-        if (!presence.IsSuccess || presence.Value)
+            if (!presence.IsSuccess || presence.Value)
+            {
+                AskConfirmation(action, otherUsers: presence.IsSuccess && presence.Value);
+                return;
+            }
+
+            await ExecutePowerAsync(action).ConfigureAwait(true);
+        }
+        finally
         {
-            AskConfirmation(action, otherUsers: presence.IsSuccess && presence.Value);
-            return;
+            _ = Interlocked.Exchange(ref _powerRequest, 0);
         }
-
-        await ExecutePowerAsync(action).ConfigureAwait(true);
     }
 
     private void AskConfirmation(GreeterPowerAction action, bool otherUsers)

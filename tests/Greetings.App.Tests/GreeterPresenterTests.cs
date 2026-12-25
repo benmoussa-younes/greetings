@@ -464,6 +464,53 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task Repeated_power_commands_during_a_presence_lookup_run_once()
+    {
+        var presence = new FakeUserSessionPresence { Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Presence = presence }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => presence.InFlight == 1);
+
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        presence.Hold.SetResult();
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+
+        Assert.Equal(1, presence.Reads);
+        Assert.Equal(1, presence.MaxInFlight);
+        Assert.Equal(1, harness.Power.Reboots);
+        Assert.Equal(0, harness.Power.PowerOffs);
+        Assert.DoesNotContain(harness.View.Snapshots, snapshot => snapshot.Confirmation is not null);
+    }
+
+    [Fact]
+    public async Task Deactivation_during_a_presence_lookup_does_not_show_a_confirmation()
+    {
+        var presence = new FakeUserSessionPresence
+        {
+            Connected = true,
+            Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Presence = presence }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => presence.InFlight == 1);
+
+        await harness.Presenter.DeactivateAsync();
+
+        Assert.Null(harness.View.Last.Confirmation);
+        Assert.Equal(0, harness.Power.Reboots);
+        Assert.Equal(0, harness.Power.PowerOffs);
+        presence.Hold = null;
+        presence.Connected = false;
+        await harness.Presenter.ActivateAsync();
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+    }
+
+    [Fact]
     public async Task A_session_presence_failure_falls_back_to_confirmation()
     {
         var harness = new HarnessBuilder([], slowFirstRead: false)

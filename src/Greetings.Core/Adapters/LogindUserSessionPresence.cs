@@ -63,7 +63,7 @@ public sealed class LogindUserSessionPresence : IUserSessionPresence
 
             return Result<bool>.Success(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return Unavailable("timeout");
         }

@@ -14,6 +14,9 @@ public sealed class NoUserSessionPresence : IUserSessionPresence
 {
     public static NoUserSessionPresence Instance { get; } = new();
 
-    public ValueTask<Result<bool>> HasConnectedUsersAsync(CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(Result<bool>.Success(false));
+    public ValueTask<Result<bool>> HasConnectedUsersAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Result<bool>.Success(false));
+    }
 }
