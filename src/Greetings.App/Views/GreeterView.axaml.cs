@@ -46,8 +46,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         AudioSlider.ValueChanged += OnAudioSliderChanged;
         RestartButton.Click += OnRestartClick;
         PowerOffButton.Click += OnPowerOffClick;
-        ConfirmButton.Click += OnConfirmClick;
-        CancelButton.Click += OnCancelClick;
         UserList.SelectionChanged += OnUserSelectionChanged;
         SessionList.SelectionChanged += OnSessionSelectionChanged;
         SessionButton.Click += OnSessionClick;
@@ -92,7 +90,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var hadConfirmation = (DataContext as GreeterSnapshot)?.HasConfirmation == true;
         _rendering = true;
         try
         {
@@ -140,14 +137,9 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             AudioReadout.IsVisible = false;
         }
 
-        if (snapshot.Busy || snapshot.HasConfirmation)
+        if (snapshot.Busy)
         {
             ClosePopovers();
-        }
-
-        if (!hadConfirmation && snapshot.HasConfirmation)
-        {
-            CancelButton.Focus();
         }
     }
 
@@ -175,7 +167,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     internal void SetHover(string? name)
     {
-        foreach (var button in new[] { SignInButton, PowerButton, BrightnessButton, AudioButton, NetworkButton, BatteryButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton, SessionButton })
+        foreach (var button in new[] { SignInButton, PowerButton, BrightnessButton, AudioButton, NetworkButton, BatteryButton, RestartButton, PowerOffButton, SessionButton })
         {
             var hovered = button.Name == name && button.IsEffectivelyVisible;
             button.Classes.Set("hover", hovered);
@@ -346,12 +338,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     public void Submit()
     {
-        if ((DataContext as GreeterSnapshot)?.HasConfirmation == true)
-        {
-            CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
-            return;
-        }
-
         if (SessionPopover.IsVisible)
         {
             ClosePopovers();
@@ -478,11 +464,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
                 break;
             case GreeterKey.Escape:
-                if (snapshot?.HasConfirmation == true)
-                {
-                    CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
-                }
-                else if (SessionPopover.IsVisible || PowerPopover.IsVisible || BrightnessPopover.IsVisible || AudioPopover.IsVisible)
+                if (SessionPopover.IsVisible || PowerPopover.IsVisible || BrightnessPopover.IsVisible || AudioPopover.IsVisible)
                 {
                     ClosePopovers();
                     PasswordBox.Focus();
@@ -826,12 +808,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     }
 
     private void OnPasswordPressed(object? sender, PointerPressedEventArgs e) => DismissPopovers();
-
-    private void OnConfirmClick(object? sender, RoutedEventArgs e) =>
-        CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
-
-    private void OnCancelClick(object? sender, RoutedEventArgs e) =>
-        CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
 
     private void OnUserSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

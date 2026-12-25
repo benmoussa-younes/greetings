@@ -164,15 +164,6 @@
     <Style Selector="Button#SignInButton.hover">
       <Setter Property="Opacity" Value="0.9" />
     </Style>
-    <Style Selector="Button#ConfirmButton.hover, Button#CancelButton.hover">
-      <Setter Property="Opacity" Value="0.88" />
-    </Style>
-    <Style Selector="Button#ConfirmButton:pointerover">
-      <Setter Property="Opacity" Value="0.9" />
-    </Style>
-    <Style Selector="Button#CancelButton:pointerover">
-      <Setter Property="Opacity" Value="0.9" />
-    </Style>
     <Style Selector="Button.status">
       <Setter Property="Width" Value="40" />
       <Setter Property="Height" Value="40" />
@@ -578,47 +569,6 @@
           </Border>
         </StackPanel>
       </Grid>
-      <Border x:Name="Confirmation"
-              Grid.Row="1"
-              Width="340"
-              HorizontalAlignment="Right"
-              VerticalAlignment="Bottom"
-              Margin="0,0,0,8"
-              Background="{DynamicResource GreeterSurface}"
-              BorderBrush="{DynamicResource GreeterRule}"
-              BorderThickness="1"
-              CornerRadius="10"
-              Padding="16,14"
-              IsVisible="{Binding HasConfirmation}">
-        <StackPanel Spacing="12">
-          <TextBlock x:Name="ConfirmationText"
-                     Text="{Binding Confirmation}"
-                     TextWrapping="Wrap"
-                     FontSize="15"
-                     Foreground="{DynamicResource GreeterText}" />
-          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-            <Button x:Name="CancelButton"
-                    Content="Cancel"
-                    Height="36"
-                    Padding="14,6"
-                    CornerRadius="6"
-                    Background="Transparent"
-                    BorderBrush="{DynamicResource GreeterRuleStrong}"
-                    BorderThickness="1"
-                    Foreground="{DynamicResource GreeterText}"
-                    FontSize="14" />
-            <Button x:Name="ConfirmButton"
-                    Content="{Binding ConfirmLabel}"
-                    Height="36"
-                    Padding="14,6"
-                    CornerRadius="6"
-                    Background="{DynamicResource GreeterWarn}"
-                    Foreground="#020D09"
-                    FontSize="14"
-                    FontWeight="SemiBold" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
       <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*">
         <StackPanel Grid.Column="0"
                     Orientation="Horizontal"

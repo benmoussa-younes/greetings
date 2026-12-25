@@ -10,8 +10,4 @@ public static class GreeterCommandIds
     public const string Reboot = "greeter.reboot";
 
     public const string PowerOff = "greeter.power-off";
-
-    public const string Confirm = "greeter.confirm";
-
-    public const string Cancel = "greeter.cancel";
 }

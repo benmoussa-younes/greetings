@@ -34,8 +34,6 @@ public sealed record GreeterPresenterOptions
 
     public INetworkStatusReader Network { get; init; } = NoNetworkStatusReader.Instance;
 
-    public IUserSessionPresence Presence { get; init; } = NoUserSessionPresence.Instance;
-
     public INetworkChangeSource NetworkEvents { get; init; } = NoNetworkChangeSource.Instance;
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
@@ -62,7 +60,6 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private GreeterSnapshot _snapshot = GreeterSnapshot.Empty;
     private IReadOnlyList<GreeterSession> _sessions = [];
     private GreetdClient? _client;
-    private GreeterPowerAction _pendingPower;
     private Task? _clock;
     private Task? _status;
     private Task? _networkWatch;
@@ -468,20 +465,6 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             Dispatch(() => RequestPowerAsync(GreeterPowerAction.PowerOff));
             return;
         }
-
-        if (command == GreeterCommandIds.Confirm)
-        {
-            Dispatch(ConfirmPowerAsync);
-            return;
-        }
-
-        if (command == GreeterCommandIds.Cancel)
-        {
-            _pendingPower = GreeterPowerAction.None;
-            _snapshot = _snapshot with { Confirmation = null, ConfirmLabel = "Confirm" };
-            Render();
-            View.FocusPassword();
-        }
     }
 
     private async Task RequestPowerAsync(GreeterPowerAction action)
@@ -493,18 +476,6 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
         try
         {
-            var presence = await _options.Presence.HasConnectedUsersAsync(_lifetime.Token).ConfigureAwait(true);
-            if (_busy || Volatile.Read(ref _disposed) != 0)
-            {
-                return;
-            }
-
-            if (!presence.IsSuccess || presence.Value)
-            {
-                AskConfirmation(action, otherUsers: presence.IsSuccess && presence.Value);
-                return;
-            }
-
             await ExecutePowerAsync(action).ConfigureAwait(true);
         }
         finally
@@ -513,38 +484,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         }
     }
 
-    private void AskConfirmation(GreeterPowerAction action, bool otherUsers)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        _pendingPower = action;
-        View.ClearPassword();
-        var restart = action == GreeterPowerAction.Reboot;
-        var prefix = otherUsers ? "Other users are connected. " : string.Empty;
-        _snapshot = _snapshot with
-        {
-            Confirmation = restart ? prefix + "Restart the machine?" : prefix + "Shut down the machine?",
-            ConfirmLabel = restart ? "Restart now" : "Shut down now",
-        };
-        Render();
-    }
-
-    private async Task ConfirmPowerAsync()
-    {
-        var action = _pendingPower;
-        _pendingPower = GreeterPowerAction.None;
-        await ExecutePowerAsync(action).ConfigureAwait(true);
-    }
-
     private async Task ExecutePowerAsync(GreeterPowerAction action)
     {
-        _pendingPower = GreeterPowerAction.None;
-        _snapshot = _snapshot with { Confirmation = null, ConfirmLabel = "Confirm" };
-        Render();
-
         if (action == GreeterPowerAction.None || _busy)
         {
             return;

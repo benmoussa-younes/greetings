@@ -24,7 +24,6 @@ internal sealed class CompositionRoot
         Controls = new UnixControlClient(ControlEndpoints.ResolveSocketPath(Environment.GetEnvironmentVariable));
         Network = new NetworkStatusReader();
         NetworkEvents = new NetworkManagerChangeSource();
-        Presence = new LogindUserSessionPresence();
     }
 
     internal BrandingLoader Branding { get; }
@@ -45,8 +44,6 @@ internal sealed class CompositionRoot
 
     internal INetworkChangeSource NetworkEvents { get; }
 
-    internal IUserSessionPresence Presence { get; }
-
     internal BrandingConfig LoadBranding() => Branding.Load().ValueOr(BrandingConfig.Default);
 
     internal GreeterPresenter CreatePresenter(IGreeterView view, Action<Exception>? report) => new(
@@ -62,7 +59,6 @@ internal sealed class CompositionRoot
             Controls = Controls,
             Network = Network,
             NetworkEvents = NetworkEvents,
-            Presence = Presence,
             Branding = Branding,
             Report = report,
         });

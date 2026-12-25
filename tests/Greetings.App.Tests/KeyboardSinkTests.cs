@@ -130,7 +130,7 @@ public sealed class KeyboardSinkTests
     }
 
     [Fact]
-    public async Task Escape_clears_the_field_and_cancels_a_confirmation()
+    public async Task Escape_clears_the_field()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -142,40 +142,6 @@ public sealed class KeyboardSinkTests
                 view.Type("typed");
                 view.Navigate(GreeterKey.Escape);
                 Assert.Equal(string.Empty, view.Password);
-
-                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
-                var commands = new List<string>();
-                view.CommandInvoked += commands.Add;
-                view.Navigate(GreeterKey.Escape);
-                Assert.Equal([GreeterCommandIds.Cancel], commands);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [Fact]
-    public async Task Enter_cancels_when_a_confirmation_is_shown()
-    {
-        await HeadlessTestSession.RunAsync(() =>
-        {
-            var view = new GreeterView();
-            var window = new Window { Content = view, Width = 1280, Height = 800 };
-            window.Show();
-            try
-            {
-                var submitted = 0;
-                view.PasswordSubmitted += () => submitted += 1;
-                var commands = new List<string>();
-                view.CommandInvoked += commands.Add;
-
-                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
-                view.Submit();
-
-                Assert.Equal(0, submitted);
-                Assert.Equal([GreeterCommandIds.Cancel], commands);
             }
             finally
             {

@@ -308,7 +308,7 @@ public sealed class GreeterViewBehaviorTests
     }
 
     [Fact]
-    public async Task A_confirmation_closes_popovers_and_focuses_cancel()
+    public async Task A_busy_greeter_closes_open_popovers()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -316,10 +316,9 @@ public sealed class GreeterViewBehaviorTests
             fixture.Render(GreeterTestSnapshots.Full());
             fixture.Click("BrightnessButton");
 
-            fixture.Render(GreeterTestSnapshots.Full() with { Confirmation = "Restart the machine?", ConfirmLabel = "Restart now" });
+            fixture.Render(GreeterTestSnapshots.Full() with { Busy = true });
 
             Assert.False(fixture.Find<Border>("BrightnessPopover").IsVisible);
-            Assert.True(fixture.Button("CancelButton").IsFocused);
         });
     }
 

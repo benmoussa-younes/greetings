@@ -26,10 +26,9 @@ and this project adheres to
   sysfs backlight and the ALSA master playback volume, and brightness is
   clamped to 5-100 % so the display cannot go black.
 - Power popover rows show a glyph with text and perform Restart or Shut down
-  without confirmation unless another user session is connected; when one is
-  connected the confirmation names that condition and defaults to Cancel. The
-  popover opens without a preselected action, arrow keys move between rows and
-  Enter activates only a focused row.
+  immediately with no confirmation popover. The popover opens without a
+  preselected action, arrow keys move between rows and Enter activates only a
+  focused row.
 - The daemon answers GDM's LocalDisplayFactory transient-display call with a
   clear unsupported error instead of a D-Bus policy denial.
 

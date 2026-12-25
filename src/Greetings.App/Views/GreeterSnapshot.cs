@@ -68,15 +68,9 @@ public sealed record GreeterSnapshot
 
     public string? Banner { get; init; }
 
-    public string? Confirmation { get; init; }
-
-    public string ConfirmLabel { get; init; } = "Confirm";
-
     public bool Busy { get; init; }
 
     public bool HasBanner => Banner is not null;
-
-    public bool HasConfirmation => Confirmation is not null;
 
     public bool ShowSessionChoice => Sessions.Count > 1;
 

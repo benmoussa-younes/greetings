@@ -324,7 +324,7 @@ public sealed class GreeterViewTests
     }
 
     [Fact]
-    public async Task The_confirmation_row_asks_and_publishes_confirm_or_cancel()
+    public async Task The_view_has_no_confirmation_popup_and_power_rows_publish_directly()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -336,23 +336,17 @@ public sealed class GreeterViewTests
 
                 view.Render(Snapshot());
                 Settle(window);
-                var card = view.FindControl<Border>("CardBorder")!;
-                var before = card.TranslatePoint(new Point(0, 0), view);
 
-                Assert.False(view.FindControl<Border>("Confirmation")!.IsVisible);
-                view.Render(Snapshot() with { Confirmation = "Shut down the machine?", ConfirmLabel = "Shut down now" });
-                Settle(window);
+                Assert.Null(view.FindControl<Border>("Confirmation"));
+                Assert.Null(view.FindControl<Button>("ConfirmButton"));
+                Assert.Null(view.FindControl<Button>("CancelButton"));
 
-                Assert.True(view.FindControl<Border>("Confirmation")!.IsVisible);
-                Assert.Equal("Shut down the machine?", view.FindControl<TextBlock>("ConfirmationText")!.Text);
-                Assert.Equal("Shut down now", view.FindControl<Button>("ConfirmButton")!.Content);
-                Assert.True(view.FindControl<Button>("CancelButton")!.IsFocused);
-                Assert.Equal(before, card.TranslatePoint(new Point(0, 0), view));
+                view.FindControl<Button>("PowerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("RestartButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("PowerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("PowerOffButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-                view.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                view.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-                Assert.Equal([GreeterCommandIds.Confirm, GreeterCommandIds.Cancel], commands);
+                Assert.Equal([GreeterCommandIds.Reboot, GreeterCommandIds.PowerOff], commands);
             }
             finally
             {

@@ -186,43 +186,6 @@ internal sealed class FakeNetworkChangeSource : INetworkChangeSource
     }
 }
 
-internal sealed class FakeUserSessionPresence : IUserSessionPresence
-{
-    internal bool Connected { get; set; }
-
-    internal CoreError? Failure { get; set; }
-
-    internal TaskCompletionSource? Hold { get; set; }
-
-    internal int Reads { get; private set; }
-
-    internal int InFlight { get; private set; }
-
-    internal int MaxInFlight { get; private set; }
-
-    public async ValueTask<Result<bool>> HasConnectedUsersAsync(CancellationToken cancellationToken = default)
-    {
-        Reads += 1;
-        InFlight += 1;
-        MaxInFlight = Math.Max(MaxInFlight, InFlight);
-        try
-        {
-            if (Hold is { } hold)
-            {
-                await hold.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            return Failure is { } failure
-                ? Result<bool>.Failure(failure)
-                : Result<bool>.Success(Connected);
-        }
-        finally
-        {
-            InFlight -= 1;
-        }
-    }
-}
-
 internal sealed class FakeBatteryReader(BatteryStatus? battery) : IBatteryReader
 {
     public ValueTask<Result<BatteryStatus>> ReadAsync(CancellationToken cancellationToken = default) =>
