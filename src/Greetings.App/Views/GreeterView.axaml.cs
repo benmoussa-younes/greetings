@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -37,6 +38,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         SessionButton.Click += OnSessionClick;
         CardBorder.PointerPressed += OnCardPressed;
         RevealButton.Click += OnRevealClick;
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
     }
 
     public string Password => PasswordBox.Text ?? string.Empty;
@@ -170,6 +172,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     private void OnRevealClick(object? sender, RoutedEventArgs e)
     {
+        ClosePopovers();
         SetReveal(PasswordBox.PasswordChar != '\0');
         FocusPassword();
     }
@@ -484,6 +487,52 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         }
     }
 
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Tab:
+                Navigate((e.KeyModifiers & KeyModifiers.Shift) != 0 ? GreeterKey.BackTab : GreeterKey.Tab);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                Navigate(GreeterKey.Escape);
+                e.Handled = true;
+                break;
+            case Key.Enter when e.Source is not TextBox:
+                Submit();
+                e.Handled = true;
+                break;
+            case Key.Up:
+                Navigate(GreeterKey.Up);
+                e.Handled = true;
+                break;
+            case Key.Down:
+                Navigate(GreeterKey.Down);
+                e.Handled = true;
+                break;
+            case Key.Left:
+                Navigate(GreeterKey.Left);
+                e.Handled = true;
+                break;
+            case Key.Right:
+                Navigate(GreeterKey.Right);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    public void DismissPopovers()
+    {
+        if (!SessionPopover.IsVisible && !PowerPopover.IsVisible)
+        {
+            return;
+        }
+
+        ClosePopovers();
+        PasswordBox.Focus();
+    }
+
     private void OnPasswordKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
@@ -495,8 +544,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         Submit();
     }
 
-    private void OnSignInClick(object? sender, RoutedEventArgs e) =>
+    private void OnSignInClick(object? sender, RoutedEventArgs e)
+    {
+        ClosePopovers();
         CommandInvoked?.Invoke(GreeterCommandIds.Authenticate);
+    }
 
     private void OnPowerClick(object? sender, RoutedEventArgs e)
     {
@@ -548,10 +600,31 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         {
             PowerPopover.IsVisible = false;
             SessionPopover.IsVisible = true;
+            PlaceSessionPopover();
             return;
         }
 
         SessionPopover.IsVisible = false;
+    }
+
+    private void PlaceSessionPopover()
+    {
+        var top = SessionButton.TranslatePoint(new Point(0, 0), this);
+        var bottom = SessionButton.TranslatePoint(new Point(0, SessionButton.Bounds.Height), this);
+        if (top is null || bottom is null)
+        {
+            return;
+        }
+
+        SessionPopover.Measure(new Size(SessionPopover.Width, double.PositiveInfinity));
+        var height = SessionPopover.DesiredSize.Height;
+        var y = bottom.Value.Y + 8;
+        if (y + height > Bounds.Height - 16)
+        {
+            y = Math.Max(16, top.Value.Y - height - 8);
+        }
+
+        SessionPopover.Margin = new Thickness(0, y, 0, 0);
     }
 
     private void OnSessionSelectionChanged(object? sender, SelectionChangedEventArgs e)

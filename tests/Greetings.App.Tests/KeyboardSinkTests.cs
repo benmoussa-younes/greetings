@@ -458,6 +458,40 @@ public sealed class KeyboardSinkTests
         });
     }
 
+    [Fact]
+    public void The_xkb_keymap_maps_tab_shift_tab_and_escape_to_navigation()
+    {
+        var navigations = new List<GreeterKey>();
+        var backend = new KeyboardBackend([], () => new NavigationKeyboard(navigations), action => action());
+        Assert.True(backend.InitializeKeymap());
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 0), 0);
+        Assert.Equal([GreeterKey.Tab], navigations);
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 42, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 0), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 42, 0), 0);
+        Assert.Equal([GreeterKey.Tab, GreeterKey.BackTab], navigations);
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 1, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 1, 0), 0);
+        Assert.Equal([GreeterKey.Tab, GreeterKey.BackTab, GreeterKey.Escape], navigations);
+    }
+
+    [Fact]
+    public void Navigation_symbols_map_to_their_keys()
+    {
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFF09, out var tab));
+        Assert.Equal(GreeterKey.Tab, tab);
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFE20, out var backTab));
+        Assert.Equal(GreeterKey.BackTab, backTab);
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFF52, out var up));
+        Assert.Equal(GreeterKey.Up, up);
+        Assert.False(KeyboardBackend.TryMapNavigation(0x61, out _));
+    }
+
     private static byte[] Event(ushort type, ushort code, int value)
     {
         var buffer = new byte[24];
@@ -465,6 +499,27 @@ public sealed class KeyboardSinkTests
         BitConverter.TryWriteBytes(buffer.AsSpan(18, 2), code);
         BitConverter.TryWriteBytes(buffer.AsSpan(20, 4), value);
         return buffer;
+    }
+
+    private sealed class NavigationKeyboard(List<GreeterKey> navigations) : IGreeterKeyboard
+    {
+        public void Type(string text)
+        {
+        }
+
+        public void Backspace()
+        {
+        }
+
+        public void Submit()
+        {
+        }
+
+        public void Navigate(GreeterKey key) => navigations.Add(key);
+
+        public void SetCapsLock(bool enabled)
+        {
+        }
     }
 
     private sealed class RecordingKeyboard(Action onBackspace) : IGreeterKeyboard

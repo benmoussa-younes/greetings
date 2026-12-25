@@ -95,55 +95,9 @@ internal sealed class KeyboardBackend(
         ArgumentNullException.ThrowIfNull(screen);
         ArgumentNullException.ThrowIfNull(onInput);
 
-        _context = CreateContext(0);
-        if (_context == IntPtr.Zero)
+        if (!InitializeKeymap())
         {
             return;
-        }
-
-        var names = new RuleNames
-        {
-            Rules = Marshal.StringToHGlobalAnsi("evdev"),
-            Model = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_MODEL") ?? string.Empty),
-            Layout = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_LAYOUT") ?? string.Empty),
-            Variant = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_VARIANT") ?? string.Empty),
-            Options = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_OPTIONS") ?? string.Empty),
-        };
-
-        try
-        {
-            _keymap = CreateKeymap(_context, ref names, 0);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(names.Rules);
-            Marshal.FreeHGlobal(names.Model);
-            Marshal.FreeHGlobal(names.Layout);
-            Marshal.FreeHGlobal(names.Variant);
-            Marshal.FreeHGlobal(names.Options);
-        }
-
-        if (_keymap == IntPtr.Zero || (_state = CreateState(_keymap)) == IntPtr.Zero)
-        {
-            return;
-        }
-
-        var locale = Environment.GetEnvironmentVariable("LC_ALL")
-            ?? Environment.GetEnvironmentVariable("LC_CTYPE")
-            ?? Environment.GetEnvironmentVariable("LANG")
-            ?? "C";
-        var localePointer = Marshal.StringToHGlobalAnsi(locale);
-        try
-        {
-            _composeTable = CreateComposeTable(_context, localePointer, 0);
-            if (_composeTable != IntPtr.Zero)
-            {
-                _compose = CreateComposeState(_composeTable, 0);
-            }
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(localePointer);
         }
 
         foreach (var path in devices)
@@ -182,6 +136,62 @@ internal sealed class KeyboardBackend(
                 Name = "greetings-keyboard",
             }.Start();
         }
+    }
+
+    internal bool InitializeKeymap()
+    {
+        _context = CreateContext(0);
+        if (_context == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var names = new RuleNames
+        {
+            Rules = Marshal.StringToHGlobalAnsi("evdev"),
+            Model = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_MODEL") ?? string.Empty),
+            Layout = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_LAYOUT") ?? string.Empty),
+            Variant = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_VARIANT") ?? string.Empty),
+            Options = Marshal.StringToHGlobalAnsi(Environment.GetEnvironmentVariable("XKB_DEFAULT_OPTIONS") ?? string.Empty),
+        };
+
+        try
+        {
+            _keymap = CreateKeymap(_context, ref names, 0);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(names.Rules);
+            Marshal.FreeHGlobal(names.Model);
+            Marshal.FreeHGlobal(names.Layout);
+            Marshal.FreeHGlobal(names.Variant);
+            Marshal.FreeHGlobal(names.Options);
+        }
+
+        if (_keymap == IntPtr.Zero || (_state = CreateState(_keymap)) == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var locale = Environment.GetEnvironmentVariable("LC_ALL")
+            ?? Environment.GetEnvironmentVariable("LC_CTYPE")
+            ?? Environment.GetEnvironmentVariable("LANG")
+            ?? "C";
+        var localePointer = Marshal.StringToHGlobalAnsi(locale);
+        try
+        {
+            _composeTable = CreateComposeTable(_context, localePointer, 0);
+            if (_composeTable != IntPtr.Zero)
+            {
+                _compose = CreateComposeState(_composeTable, 0);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(localePointer);
+        }
+
+        return true;
     }
 
     public void SetInputRoot(Avalonia.Input.IInputRoot root)
@@ -299,19 +309,9 @@ internal sealed class KeyboardBackend(
             return;
         }
 
-        if (symbol is Up or Down or Left or Right or Tab or IsoLeftTab or Escape)
+        if (TryMapNavigation(symbol, out var key))
         {
             ResetCompose();
-            var key = symbol switch
-            {
-                Up => GreeterKey.Up,
-                Down => GreeterKey.Down,
-                Left => GreeterKey.Left,
-                Right => GreeterKey.Right,
-                Tab => GreeterKey.Tab,
-                IsoLeftTab => GreeterKey.BackTab,
-                _ => GreeterKey.Escape,
-            };
             _post(() => target.Navigate(key));
             return;
         }
@@ -330,6 +330,37 @@ internal sealed class KeyboardBackend(
         if (text.Length > 0 && !char.IsControl(text[0]))
         {
             _post(() => target.Type(text));
+        }
+    }
+
+    internal static bool TryMapNavigation(uint symbol, out GreeterKey key)
+    {
+        switch (symbol)
+        {
+            case Up:
+                key = GreeterKey.Up;
+                return true;
+            case Down:
+                key = GreeterKey.Down;
+                return true;
+            case Left:
+                key = GreeterKey.Left;
+                return true;
+            case Right:
+                key = GreeterKey.Right;
+                return true;
+            case Tab:
+                key = GreeterKey.Tab;
+                return true;
+            case IsoLeftTab:
+                key = GreeterKey.BackTab;
+                return true;
+            case Escape:
+                key = GreeterKey.Escape;
+                return true;
+            default:
+                key = default;
+                return false;
         }
     }
 

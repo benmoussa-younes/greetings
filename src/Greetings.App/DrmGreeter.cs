@@ -118,6 +118,10 @@ internal sealed class DrmGreeter : IDisposable, IPointerSink
         {
             list.SelectedItem = data;
         }
+        else
+        {
+            View.DismissPopovers();
+        }
     }
 
     private const double PointerGain = 1.6;

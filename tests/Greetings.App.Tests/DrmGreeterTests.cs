@@ -130,6 +130,55 @@ public sealed class DrmGreeterTests
     }
 
     [Fact]
+    public async Task A_click_on_the_password_field_closes_the_power_popover()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var greeter = new DrmGreeter(new CompositionRoot(), report: null);
+            var window = new Window { Content = greeter.Root, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                greeter.View.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1280, 800));
+                window.Arrange(new Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                var power = greeter.View.FindControl<Button>("PowerButton")!;
+                var powerCenter = power.TranslatePoint(new Point(power.Bounds.Width / 2, power.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(powerCenter);
+                greeter.MoveCursor(powerCenter.Value - greeter.Cursor);
+                greeter.Click();
+                Assert.True(greeter.View.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                var password = greeter.View.FindControl<TextBox>("PasswordBox")!;
+                var passwordCenter = password.TranslatePoint(new Point(password.Bounds.Width / 2, password.Bounds.Height / 2), greeter.Root);
+                Assert.NotNull(passwordCenter);
+                greeter.MoveCursor(passwordCenter.Value - greeter.Cursor);
+                greeter.Click();
+
+                Assert.False(greeter.View.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(password.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+                greeter.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public async Task A_click_with_the_cursor_over_another_account_selects_it()
     {
         await HeadlessTestSession.RunAsync(() =>

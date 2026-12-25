@@ -877,6 +877,113 @@ public sealed class GreeterViewTests
     }
 
     [Fact]
+    public async Task The_session_popover_opens_below_the_chip_and_does_not_cover_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with
+                {
+                    Users =
+                    [
+                        new GreeterUserItem("alice", "Alice"),
+                        new GreeterUserItem("bob", "Bob"),
+                        new GreeterUserItem("carol", "Carol"),
+                    ],
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                        new GreeterSessionItem("XFCE", "X11"),
+                        new GreeterSessionItem("GNOME on Xorg", "X11"),
+                    ],
+                    SelectedSession = "Sway",
+                });
+                Settle(window);
+                var chip = view.FindControl<Button>("SessionButton")!;
+                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                var popover = view.FindControl<Border>("SessionPopover")!;
+                Assert.True(popover.IsVisible);
+                var chipBottom = chip.TranslatePoint(new Point(0, chip.Bounds.Height), view);
+                var popoverTop = popover.TranslatePoint(new Point(0, 0), view);
+                Assert.NotNull(chipBottom);
+                Assert.NotNull(popoverTop);
+                Assert.True(popoverTop.Value.Y >= chipBottom.Value.Y, "the session popover covers the chip");
+                var chipCenter = chip.TranslatePoint(new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), view);
+                Assert.NotNull(chipCenter);
+                var hit = view.InputHitTest(chipCenter.Value) as Control;
+                Assert.Same(chip, hit as Button ?? hit?.FindAncestorOfType<Button>());
+
+                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(popover.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Native_tab_shift_tab_and_escape_follow_the_greeter_keyboard_model()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                Assert.True(field.Focus());
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(field.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Type("secret");
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+                Assert.Equal("secret", view.Password);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.Equal(string.Empty, view.Password);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Session_labels_do_not_repeat_the_kind()
     {
         Assert.Equal("GNOME · Wayland", new GreeterSessionItem("GNOME", "Wayland").Label);
