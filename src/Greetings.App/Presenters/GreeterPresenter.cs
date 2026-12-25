@@ -355,35 +355,42 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private async Task RunNetworkWatchAsync(CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        try
         {
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                await _options.NetworkEvents.WaitForChangeAsync(cancellationToken).ConfigureAwait(true);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
-                Render();
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception exception)
-            {
-                _options.Report?.Invoke(exception);
                 try
                 {
-                    await _options.Delay(_options.NetworkRetryInterval, cancellationToken).ConfigureAwait(true);
+                    await _options.NetworkEvents.WaitForChangeAsync(cancellationToken).ConfigureAwait(true);
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
+                    Render();
                 }
                 catch (OperationCanceledException)
                 {
                     return;
                 }
+                catch (Exception exception)
+                {
+                    _options.Report?.Invoke(exception);
+                    try
+                    {
+                        await _options.Delay(_options.NetworkRetryInterval, cancellationToken).ConfigureAwait(true);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                }
             }
+        }
+        finally
+        {
+            _options.NetworkEvents.Close();
         }
     }
 

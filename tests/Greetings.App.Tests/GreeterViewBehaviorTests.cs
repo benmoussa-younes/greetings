@@ -356,6 +356,9 @@ public sealed class GreeterViewBehaviorTests
 
             Assert.False(fixture.Find<Border>("BatteryReadout").IsVisible);
             Assert.False(fixture.Button("BatteryButton").IsEffectivelyVisible);
+            fixture.View.SetHover("BatteryButton");
+            fixture.Settle();
+            Assert.False(fixture.Find<Border>("BatteryReadout").IsVisible);
         });
     }
 

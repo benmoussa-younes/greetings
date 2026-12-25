@@ -714,11 +714,13 @@ public sealed class GreeterPresenterTests
         {
             Network = network,
             NetworkEvents = events,
+            NetworkRetryInterval = TimeSpan.FromSeconds(7),
         }.Build();
         await harness.Presenter.InitializeAsync();
         await harness.Presenter.ActivateAsync();
         await WaitUntilAsync(() => harness.Reports.OfType<InvalidOperationException>().Any());
         await WaitUntilAsync(() => harness.Delay.Waiting >= 3);
+        Assert.Contains(TimeSpan.FromSeconds(7), harness.Delay.Intervals);
 
         harness.Delay.Open();
         await WaitUntilAsync(() => events.Waits >= 2);
@@ -904,6 +906,8 @@ public sealed class GreeterPresenterTests
 
         internal INetworkChangeSource NetworkEvents { get; set; } = NoNetworkChangeSource.Instance;
 
+        internal TimeSpan NetworkRetryInterval { get; set; } = TimeSpan.FromSeconds(5);
+
         internal List<Exception> Reports { get; } = [];
 
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
@@ -963,6 +967,7 @@ public sealed class GreeterPresenterTests
                 Controls = Controls,
                 Network = Network,
                 NetworkEvents = NetworkEvents,
+                NetworkRetryInterval = NetworkRetryInterval,
                 LastSessions = lastSessions,
                 Power = power,
                 Branding = new BrandingLoader("/srv/absent/branding.json"),

@@ -6,6 +6,8 @@ namespace Greetings.Core.Adapters;
 public interface INetworkChangeSource
 {
     Task WaitForChangeAsync(CancellationToken cancellationToken = default);
+
+    void Close();
 }
 
 public sealed class NoNetworkChangeSource : INetworkChangeSource
@@ -17,5 +19,9 @@ public sealed class NoNetworkChangeSource : INetworkChangeSource
         var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = cancellationToken.Register(static state => ((TaskCompletionSource)state!).TrySetCanceled(), never);
         await never.Task.ConfigureAwait(false);
+    }
+
+    public void Close()
+    {
     }
 }

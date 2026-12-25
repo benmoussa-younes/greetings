@@ -21,16 +21,61 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
 
     private readonly object _gate = new();
     private WatchSession? _session;
-    private TaskCompletionSource? _next;
+    private TaskCompletionSource? _waiter;
     private int _pending;
+    private Exception? _failure;
 
     public async Task WaitForChangeAsync(CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-            await WaitForSignalAsync(cancellationToken).ConfigureAwait(false);
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                WatchSession? session = null;
+                TaskCompletionSource? waiter = null;
+                Exception? failure = null;
+                var consumed = false;
+                lock (_gate)
+                {
+                    if (_failure is not null)
+                    {
+                        failure = _failure;
+                        _failure = null;
+                    }
+                    else if (_pending > 0)
+                    {
+                        _pending -= 1;
+                        consumed = true;
+                    }
+                    else if (_session is { } connected)
+                    {
+                        session = connected;
+                        waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        _waiter = waiter;
+                    }
+                }
+
+                if (failure is not null)
+                {
+                    throw failure;
+                }
+
+                if (consumed)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return;
+                }
+
+                if (session is null)
+                {
+                    await ConnectAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                await waiter!.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
         }
         catch
         {
@@ -39,24 +84,43 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
         }
     }
 
-    private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
+    public void Close()
     {
+        WatchSession? session;
+        TaskCompletionSource? waiter;
         lock (_gate)
         {
-            if (_session is not null)
-            {
-                return;
-            }
+            session = _session;
+            _session = null;
+            waiter = _waiter;
+            _waiter = null;
+            _pending = 0;
+            _failure = null;
         }
 
+        session?.Dispose();
+        waiter?.TrySetCanceled();
+    }
+
+    private async Task ConnectAsync(CancellationToken cancellationToken)
+    {
         var address = DBusAddress.System ?? throw new InvalidOperationException("The system bus is unavailable.");
         var connection = new DBusConnection(address);
-        WatchSession? session = null;
+        var created = new WatchSession(connection);
         try
         {
             await connection.ConnectAsync().AsTask().WaitAsync(ConnectBudget, cancellationToken).ConfigureAwait(false);
-            var created = new WatchSession(connection);
-            session = created;
+            lock (_gate)
+            {
+                if (_session is not null)
+                {
+                    connection.Dispose();
+                    return;
+                }
+
+                _session = created;
+            }
+
             var watcher = await connection.WatchSignalAsync<uint>(
                 Destination,
                 ManagerPath,
@@ -67,60 +131,28 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
                 null,
                 ObserverFlags.EmitOnConnectionClosed | ObserverFlags.EmitOnConnectionFailed | ObserverFlags.EmitOnReaderFailed,
                 null).ConfigureAwait(false);
-            created.Watcher = watcher;
-            var installed = false;
-            lock (_gate)
-            {
-                if (_session is null)
-                {
-                    _session = created;
-                    installed = true;
-                }
-            }
-
-            if (!installed)
-            {
-                DisposeSession(created);
-            }
+            created.Attach(watcher);
         }
         catch
         {
-            if (session is not null)
+            lock (_gate)
             {
-                DisposeSession(session);
-            }
-            else
-            {
-                connection.Dispose();
+                if (ReferenceEquals(_session, created))
+                {
+                    _session = null;
+                }
             }
 
+            created.Dispose();
             throw;
         }
-    }
-
-    private Task WaitForSignalAsync(CancellationToken cancellationToken)
-    {
-        TaskCompletionSource completion;
-        lock (_gate)
-        {
-            if (_pending > 0)
-            {
-                _pending -= 1;
-                return Task.CompletedTask;
-            }
-
-            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _next = completion;
-        }
-
-        return completion.Task.WaitAsync(cancellationToken);
     }
 
     private void OnNotification(WatchSession session, Notification<uint> notification)
     {
         TaskCompletionSource? waiter = null;
         Exception? failure = null;
-        WatchSession? failedSession = null;
+        var dispose = false;
         lock (_gate)
         {
             if (!ReferenceEquals(session, _session))
@@ -130,10 +162,10 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
 
             if (notification.Type == NotificationType.Value)
             {
-                if (_next is { } pending)
+                if (_waiter is { } pending)
                 {
                     waiter = pending;
-                    _next = null;
+                    _waiter = null;
                 }
                 else
                 {
@@ -142,18 +174,25 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
             }
             else if (notification.Type is NotificationType.ConnectionClosed or NotificationType.ConnectionFailed or NotificationType.ReaderFailed)
             {
-                failure = notification.CompletionReason ?? new InvalidOperationException("The NetworkManager watch stopped.");
-                waiter = _next;
-                _next = null;
-                _pending = 0;
+                var reason = notification.CompletionReason ?? new InvalidOperationException("The NetworkManager watch stopped.");
                 _session = null;
-                failedSession = session;
+                dispose = true;
+                if (_waiter is { } pending)
+                {
+                    waiter = pending;
+                    _waiter = null;
+                    failure = reason;
+                }
+                else
+                {
+                    _failure = reason;
+                }
             }
         }
 
-        if (failedSession is not null)
+        if (dispose)
         {
-            DisposeSession(failedSession);
+            session.Dispose();
         }
 
         if (waiter is not null)
@@ -169,37 +208,50 @@ public sealed class NetworkManagerChangeSource : INetworkChangeSource
         }
     }
 
-    private void Close()
-    {
-        WatchSession? session;
-        TaskCompletionSource? waiter;
-        lock (_gate)
-        {
-            session = _session;
-            _session = null;
-            waiter = _next;
-            _next = null;
-            _pending = 0;
-        }
-
-        if (session is not null)
-        {
-            DisposeSession(session);
-        }
-
-        waiter?.TrySetCanceled();
-    }
-
-    private static void DisposeSession(WatchSession session)
-    {
-        session.Watcher?.Dispose();
-        session.Connection.Dispose();
-    }
-
     private sealed class WatchSession(DBusConnection connection)
     {
-        internal DBusConnection Connection { get; } = connection;
+        private readonly object _gate = new();
+        private IDisposable? _watcher;
+        private bool _disposed;
 
-        internal IDisposable? Watcher { get; set; }
+        internal void Attach(IDisposable watcher)
+        {
+            var dispose = false;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    dispose = true;
+                }
+                else
+                {
+                    _watcher = watcher;
+                }
+            }
+
+            if (dispose)
+            {
+                watcher.Dispose();
+            }
+        }
+
+        internal void Dispose()
+        {
+            IDisposable? watcher;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                watcher = _watcher;
+                _watcher = null;
+            }
+
+            watcher?.Dispose();
+            connection.Dispose();
+        }
     }
 }

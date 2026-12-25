@@ -176,6 +176,10 @@ internal sealed class FakeNetworkChangeSource : INetworkChangeSource
 
     internal int Waits => Volatile.Read(ref _waits);
 
+    public void Close()
+    {
+    }
+
     public Task WaitForChangeAsync(CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _waits);
@@ -299,20 +303,29 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 
 internal sealed class GatedDelay
 {
-    private TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _gate = new();
+    private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _waiting;
 
-    internal int Waiting { get; private set; }
+    internal int Waiting => Volatile.Read(ref _waiting);
+
+    internal List<TimeSpan> Intervals { get; } = [];
 
     internal async Task WaitAsync(TimeSpan interval, CancellationToken cancellationToken)
     {
-        Waiting += 1;
-        var gate = Volatile.Read(ref _gate);
+        lock (_gate)
+        {
+            Intervals.Add(interval);
+        }
+
+        Interlocked.Increment(ref _waiting);
+        var gate = Volatile.Read(ref _next);
         await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal void Open()
     {
-        var gate = Interlocked.Exchange(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var gate = Interlocked.Exchange(ref _next, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
         gate.SetResult();
     }
 }

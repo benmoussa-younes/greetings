@@ -167,28 +167,29 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     internal void SetHover(string? name)
     {
+        var snapshot = DataContext as GreeterSnapshot;
         foreach (var button in new[] { SignInButton, PowerButton, BrightnessButton, AudioButton, NetworkButton, BatteryButton, RestartButton, PowerOffButton, SessionButton })
         {
             var hovered = button.Name == name && button.IsEffectivelyVisible;
             button.Classes.Set("hover", hovered);
             if (ReferenceEquals(button, BatteryButton))
             {
-                BatteryReadout.IsVisible = hovered;
+                BatteryReadout.IsVisible = hovered && snapshot?.HasBattery == true;
             }
 
             if (ReferenceEquals(button, NetworkButton))
             {
-                NetworkReadout.IsVisible = hovered;
+                NetworkReadout.IsVisible = hovered && snapshot?.ShowNetwork == true;
             }
 
             if (ReferenceEquals(button, BrightnessButton))
             {
-                BrightnessReadout.IsVisible = hovered;
+                BrightnessReadout.IsVisible = hovered && snapshot?.ShowBrightness == true;
             }
 
             if (ReferenceEquals(button, AudioButton))
             {
-                AudioReadout.IsVisible = hovered;
+                AudioReadout.IsVisible = hovered && snapshot?.ShowAudio == true;
             }
         }
     }
