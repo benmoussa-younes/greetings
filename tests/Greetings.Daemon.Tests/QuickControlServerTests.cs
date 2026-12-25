@@ -69,6 +69,9 @@ public sealed class QuickControlServerTests
             null,
             backend));
         await WaitForAsync(() => File.Exists(controlPath));
+        Assert.Equal(
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite,
+            File.GetUnixFileMode(controlPath));
 
         var client = new UnixControlClient(controlPath);
         var status = await client.ReadAsync();
@@ -84,6 +87,91 @@ public sealed class QuickControlServerTests
         await stop.CancelAsync();
         Assert.Equal(0, await listener.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.False(File.Exists(controlPath));
+    }
+
+    [Fact]
+    public async Task The_control_socket_refuses_a_peer_with_an_unexpected_uid()
+    {
+        using var directory = new TempDir();
+        var path = directory.File("greet.sock");
+        var controlPath = ControlEndpoints.SocketForDevice(path);
+        using var stop = new CancellationTokenSource();
+        var listener = Task.Run(() => DaemonSocket.Listen(
+            new DaemonOptions { Command = DaemonCommand.Run, SocketPath = path },
+            null,
+            new FakeWorkerFactory(),
+            new FakeLifecycle(),
+            stop.Token,
+            null,
+            null,
+            new PeerPolicy(PeerCredentials.CurrentUid() + 1),
+            new FakeControlBackend(QuickStatus.Unavailable)));
+        await WaitForAsync(() => File.Exists(controlPath));
+
+        var client = new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500));
+        var status = await client.ReadAsync();
+        Assert.True(status.IsFailure);
+
+        await stop.CancelAsync();
+        Assert.Equal(0, await listener.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(File.Exists(controlPath));
+    }
+
+    [Fact]
+    public void System_quick_control_round_trips_brightness_and_audio()
+    {
+        using var directory = new TempDir();
+        var root = Path.Combine(directory.Path, "backlight");
+        var device = Path.Combine(root, "intel_backlight");
+        Directory.CreateDirectory(device);
+        File.WriteAllText(Path.Combine(device, "brightness"), "200\n");
+        File.WriteAllText(Path.Combine(device, "max_brightness"), "800\n");
+        var audio = 40;
+        var control = new SystemQuickControl(
+            root,
+            () => audio,
+            percent =>
+            {
+                audio = Math.Clamp(percent, 0, 100);
+                return audio;
+            });
+
+        var initial = control.Read();
+        Assert.Equal(25, initial.BrightnessPercent);
+        Assert.Equal(40, initial.AudioPercent);
+
+        var afterAudio = control.SetAudio(70);
+        Assert.Equal(25, afterAudio.BrightnessPercent);
+        Assert.Equal(70, afterAudio.AudioPercent);
+
+        var afterBrightness = control.SetBrightness(50);
+        Assert.Equal(50, afterBrightness.BrightnessPercent);
+        Assert.Equal(70, afterBrightness.AudioPercent);
+    }
+
+    [Fact]
+    public void System_quick_control_reports_unavailable_audio()
+    {
+        using var directory = new TempDir();
+        var control = new SystemQuickControl(
+            Path.Combine(directory.Path, "absent"),
+            () => null,
+            _ => null);
+
+        Assert.Null(control.Read().BrightnessPercent);
+        Assert.Null(control.Read().AudioPercent);
+        Assert.Null(control.SetAudio(50).AudioPercent);
+    }
+
+    [Fact]
+    public void The_alsa_backend_handles_an_absent_hardware_without_throwing()
+    {
+        var reading = Audio.Read();
+        Assert.True(reading is null or (>= 0 and <= 100));
+        if (reading is null)
+        {
+            Assert.Null(Audio.Set(50));
+        }
     }
 
     [Fact]

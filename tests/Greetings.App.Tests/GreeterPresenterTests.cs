@@ -570,11 +570,17 @@ public sealed class GreeterPresenterTests
         };
         var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
         await harness.Presenter.InitializeAsync();
+        harness.View.Password = "typed-password";
+        var clears = harness.View.ClearCount;
+        var focuses = harness.View.FocusCount;
 
         harness.View.ChangeBrightness(10);
         await WaitUntilAsync(() => harness.View.Last.Banner is not null);
 
         Assert.Equal("brightness refused", harness.View.Last.Banner);
+        Assert.Equal("typed-password", harness.View.Password);
+        Assert.Equal(clears, harness.View.ClearCount);
+        Assert.Equal(focuses, harness.View.FocusCount);
     }
 
     [Fact]

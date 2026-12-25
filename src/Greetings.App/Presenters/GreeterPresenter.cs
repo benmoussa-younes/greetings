@@ -514,7 +514,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             : await _options.Controls.SetAudioAsync(clamped, _lifetime.Token).ConfigureAwait(true);
         if (outcome.TryGetError(out var error))
         {
-            Fail(error);
+            ShowQuickControlError(error);
             return;
         }
 
@@ -523,6 +523,13 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             BrightnessPercent = outcome.Value.BrightnessPercent,
             AudioPercent = outcome.Value.AudioPercent,
         };
+        Render();
+    }
+
+    private void ShowQuickControlError(CoreError error)
+    {
+        _snapshot = _snapshot with { Banner = Describe(error) };
+        View.ShowError(error);
         Render();
     }
 

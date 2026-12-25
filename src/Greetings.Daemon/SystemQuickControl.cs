@@ -9,13 +9,20 @@ using Greetings.Core.Models;
 namespace Greetings.Daemon;
 
 [SupportedOSPlatform("linux")]
-internal sealed class SystemQuickControl(string backlightRoot = "/sys/class/backlight") : IQuickControlBackend
+internal sealed class SystemQuickControl(
+    string backlightRoot = "/sys/class/backlight",
+    Func<int?>? audioRead = null,
+    Func<int, int?>? audioSet = null) : IQuickControlBackend
 {
-    public QuickStatus Read() => new(Brightness.Read(backlightRoot), Audio.Read());
+    private readonly Func<int?> _audioRead = audioRead ?? Audio.Read;
 
-    public QuickStatus SetBrightness(int percent) => new(Brightness.Set(backlightRoot, percent), Audio.Read());
+    private readonly Func<int, int?> _audioSet = audioSet ?? Audio.Set;
 
-    public QuickStatus SetAudio(int percent) => new(Brightness.Read(backlightRoot), Audio.Set(percent));
+    public QuickStatus Read() => new(Brightness.Read(backlightRoot), _audioRead());
+
+    public QuickStatus SetBrightness(int percent) => new(Brightness.Set(backlightRoot, percent), _audioRead());
+
+    public QuickStatus SetAudio(int percent) => new(Brightness.Read(backlightRoot), _audioSet(percent));
 }
 
 internal static class Brightness

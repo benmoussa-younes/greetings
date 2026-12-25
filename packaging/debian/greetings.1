@@ -13,13 +13,16 @@ starts it in place of a display manager, owns tty1, authenticates the operator
 through PAM in a per-attempt worker process, and starts the selected desktop
 session on the same tty1 when authentication succeeds.
 .PP
-The window shows the clock, the uptime, the load average, the memory and the
-battery of the host, and the accounts that may log in, by display name. When
-more than one desktop session is installed, a Session selector appears; Left
-and Right choose another session, which is remembered per account. A
-successful authentication starts the session and the daemon pauses the
-greeter until the session ends; a failure shows the error, clears the password
-field and keeps the greeter running.
+The window shows the clock, the accounts that may log in by display name, and
+a top-right stack of status glyphs: network when Wi-Fi or Ethernet is
+connected, brightness and audio quick-control popovers, battery (with percent
+and state on hover) and Power. Brightness and audio controls are served by the
+root daemon over a separate root-owned socket; clicking a slider position or
+using Left and Right adjusts and applies the value. When more than one desktop
+session is installed, a Session selector appears; Left and Right choose another
+session, which is remembered per account. A successful authentication starts
+the session and the daemon pauses the greeter until the session ends; a failure
+shows the error, clears the password field and keeps the greeter running.
 .PP
 By default the greeter is started by the daemon with
 .BR \-\-devices ,
@@ -65,6 +68,11 @@ Print the usage.
 The IPC socket, set by the daemon for the greeter
 .RI ( /run/greetings/greetd.sock ).
 Without it, the greeter falls back to the same path.
+.TP
+.I GREETINGS_CONTROL_SOCK
+The quick-control socket, set by the daemon for the greeter
+.RI ( /run/greetings/control.sock ).
+Without it, the greeter falls back to the same path.
 .SH FILES
 .TP
 .I /etc/benmoussa/greetings/config.json
@@ -77,6 +85,10 @@ gdm-password.
 .TP
 .I /var/lib/greetings/last-session/
 The session last used, one owner-only file per account.
+.TP
+.I /run/greetings/control.sock
+The root-owned, group-readable quick-control socket that reports and sets the
+screen brightness and the ALSA Master playback volume for the greeter.
 .SH SEE ALSO
 .BR pam (8),
 .BR systemd-logind (8),

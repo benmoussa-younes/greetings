@@ -11,11 +11,16 @@ namespace Greetings.Daemon;
 [SupportedOSPlatform("linux")]
 internal static class QuickControlServer
 {
+    internal const int MaximumConnections = 4;
+
+    internal const int IoTimeoutMilliseconds = 2_000;
+
     internal static void Serve(Socket listener, IQuickControlBackend backend, PeerPolicy policy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(listener);
         ArgumentNullException.ThrowIfNull(backend);
 
+        var slots = new SemaphoreSlim(MaximumConnections, MaximumConnections);
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -29,7 +34,26 @@ internal static class QuickControlServer
                     continue;
                 }
 
-                new Thread(() => ServePeer(peer, backend))
+                if (!slots.Wait(0, cancellationToken))
+                {
+                    Console.Error.WriteLine("greetingsd: the control connection limit was reached.");
+                    peer.Dispose();
+                    continue;
+                }
+
+                peer.ReceiveTimeout = IoTimeoutMilliseconds;
+                peer.SendTimeout = IoTimeoutMilliseconds;
+                new Thread(() =>
+                {
+                    try
+                    {
+                        ServePeer(peer, backend);
+                    }
+                    finally
+                    {
+                        slots.Release();
+                    }
+                })
                 {
                     IsBackground = true,
                     Name = "greeter-control",
