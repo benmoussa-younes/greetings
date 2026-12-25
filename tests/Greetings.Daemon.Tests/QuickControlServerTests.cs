@@ -292,6 +292,9 @@ public sealed class QuickControlServerTests
         File.WriteAllText(Path.Combine(device, "max_brightness"), "800\n");
 
         Assert.Equal(25, Brightness.Read(root));
+        Assert.Equal(5, Brightness.Set(root, 0));
+        Assert.Equal("40", File.ReadAllText(Path.Combine(device, "brightness")).Trim());
+        Assert.Equal(5, Brightness.Read(root));
         Assert.Equal(50, Brightness.Set(root, 50));
         Assert.Equal("400", File.ReadAllText(Path.Combine(device, "brightness")).Trim());
         Assert.Equal(100, Brightness.Set(root, 150));

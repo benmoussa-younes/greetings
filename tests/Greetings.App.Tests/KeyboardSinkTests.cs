@@ -433,8 +433,11 @@ public sealed class KeyboardSinkTests
 
                 view.Submit();
                 Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
-                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsFocused);
+                Assert.False(view.FindControl<Button>("PowerOffButton")!.IsFocused);
 
+                view.Navigate(GreeterKey.Down);
+                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
                 view.Navigate(GreeterKey.Down);
                 Assert.True(view.FindControl<Button>("PowerOffButton")!.IsFocused);
 
@@ -445,6 +448,7 @@ public sealed class KeyboardSinkTests
 
                 view.Navigate(GreeterKey.Tab);
                 view.Submit();
+                view.Navigate(GreeterKey.Down);
                 view.Navigate(GreeterKey.Down);
                 view.Submit();
 

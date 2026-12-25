@@ -36,6 +36,8 @@ public sealed record GreeterPresenterOptions
 
     public IUserSessionPresence Presence { get; init; } = NoUserSessionPresence.Instance;
 
+    public INetworkChangeSource NetworkEvents { get; init; } = NoNetworkChangeSource.Instance;
+
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
     public TimeSpan StatusInterval { get; init; } = TimeSpan.FromSeconds(30);
@@ -63,6 +65,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private GreeterPowerAction _pendingPower;
     private Task? _clock;
     private Task? _status;
+    private Task? _networkWatch;
     private bool _busy;
     private int _disposed;
 
@@ -112,6 +115,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
         _clock ??= RunClockAsync(_lifetime.Token);
         _status ??= RunStatusAsync(_lifetime.Token);
+        _networkWatch ??= RunNetworkWatchAsync(_lifetime.Token);
         return ValueTask.CompletedTask;
     }
 
@@ -350,6 +354,40 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
         }
     }
 
+    private async Task RunNetworkWatchAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await _options.NetworkEvents.WaitForChangeAsync(cancellationToken).ConfigureAwait(true);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
+                Render();
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                _options.Report?.Invoke(exception);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
     private async ValueTask StopAsync()
     {
         await _lifetime.CancelAsync().ConfigureAwait(true);
@@ -364,10 +402,13 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
         var clock = _clock;
         var status = _status;
+        var networkWatch = _networkWatch;
         _clock = null;
         _status = null;
+        _networkWatch = null;
 
         await SettleAsync(pump).ConfigureAwait(true);
+        await SettleAsync(networkWatch).ConfigureAwait(true);
         await SettleAsync(clock).ConfigureAwait(true);
         await SettleAsync(status).ConfigureAwait(true);
         await CancelPendingAsync().ConfigureAwait(true);
@@ -571,7 +612,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void QueueLevel(int percent, bool brightness)
     {
-        var clamped = Math.Clamp(percent, 0, 100);
+        var minimum = brightness ? QuickStatus.MinimumBrightnessPercent : 0;
+        var clamped = Math.Clamp(percent, minimum, 100);
         Task? pump = null;
         lock (_levelGate)
         {

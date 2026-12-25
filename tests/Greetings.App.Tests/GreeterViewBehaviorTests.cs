@@ -118,6 +118,8 @@ public sealed class GreeterViewBehaviorTests
             fixture.Render(GreeterTestSnapshots.Full());
             fixture.Click("PowerButton");
 
+            Assert.False(fixture.Button("RestartButton").IsFocused);
+            Assert.False(fixture.Button("PowerOffButton").IsFocused);
             foreach (var (buttonName, label) in new[] { ("RestartButton", "Restart"), ("PowerOffButton", "Shut down") })
             {
                 var button = fixture.Button(buttonName);
@@ -238,6 +240,34 @@ public sealed class GreeterViewBehaviorTests
     }
 
     [Fact]
+    public async Task Brightness_and_audio_hover_readouts_show_the_current_values()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            using var fixture = new GreeterViewFixture();
+            fixture.Render(GreeterTestSnapshots.Full());
+
+            fixture.View.SetHover("BrightnessButton");
+            fixture.Settle();
+            Assert.True(fixture.Find<Border>("BrightnessReadout").IsVisible);
+            Assert.Equal("Brightness 55 %", fixture.Find<TextBlock>("BrightnessText").Text);
+            Assert.False(fixture.Find<Border>("AudioReadout").IsVisible);
+
+            fixture.View.SetHover("AudioButton");
+            fixture.Settle();
+            Assert.False(fixture.Find<Border>("BrightnessReadout").IsVisible);
+            Assert.True(fixture.Find<Border>("AudioReadout").IsVisible);
+            Assert.Equal("Audio 35 %", fixture.Find<TextBlock>("AudioText").Text);
+
+            fixture.Render(GreeterTestSnapshots.Full() with { BrightnessPercent = null, AudioPercent = null });
+            fixture.View.SetHover("BrightnessButton");
+            fixture.Settle();
+            Assert.False(fixture.Find<Border>("BrightnessReadout").IsVisible);
+            Assert.False(fixture.Find<Border>("AudioReadout").IsVisible);
+        });
+    }
+
+    [Fact]
     public async Task Keyboard_steps_clamp_at_zero_and_one_hundred()
     {
         await HeadlessTestSession.RunAsync(() =>
@@ -250,7 +280,7 @@ public sealed class GreeterViewBehaviorTests
             fixture.View.Navigate(GreeterKey.Right);
             Assert.Empty(brightness);
 
-            fixture.Render(GreeterTestSnapshots.Full() with { BrightnessPercent = 0 });
+            fixture.Render(GreeterTestSnapshots.Full() with { BrightnessPercent = 5 });
             fixture.View.Navigate(GreeterKey.Left);
             Assert.Empty(brightness);
 

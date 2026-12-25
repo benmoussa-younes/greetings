@@ -256,7 +256,7 @@ public sealed class DrmGreeterTests
                 greeter.Click();
 
                 var applied = Assert.Single(brightness);
-                Assert.InRange(applied, 23, 27);
+                Assert.InRange(applied, 28, 30);
 
                 brightness.Clear();
                 Point SliderPoint(double fraction)

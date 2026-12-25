@@ -9,8 +9,9 @@ greetings (0.3.0-1) unstable; urgency=medium
     click/drag and keyboard support; clamp brightness to 5-100%.
   * Update the network glyph on NetworkManager connection events and show the
     connected SSID or Ethernet interface name on hover.
-  * Make Restart and Shut down rows glyph+text; execute power actions without
-    confirmation unless another user session is connected.
+  * Make Restart and Shut down rows glyph+text; open the power popover without
+    preselecting an action; execute power actions without confirmation unless
+    another user session is connected.
   * Answer GDM's LocalDisplayFactory transient-display call with a clear
     unsupported error instead of a D-Bus policy denial.
   * Reduce idle console guard polling for lower idle CPU use and expand the

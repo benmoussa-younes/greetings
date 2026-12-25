@@ -136,5 +136,9 @@ public sealed record GreeterSnapshot
 
     public string AudioValue => AudioPercent is null ? string.Empty : $"{AudioPercent.Value} %";
 
+    public string? BrightnessLine => BrightnessPercent is null ? null : $"Brightness {BrightnessPercent.Value} %";
+
+    public string? AudioLine => AudioPercent is null ? null : $"Audio {AudioPercent.Value} %";
+
     public CommandSet Commands { get; init; } = CommandSet.Empty;
 }

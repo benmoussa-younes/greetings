@@ -156,12 +156,33 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
 internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkStatusReader
 {
+    internal NetworkStatus Status { get; set; } = status;
+
     internal int Reads { get; private set; }
 
     public NetworkStatus Read()
     {
         Reads += 1;
-        return status;
+        return Status;
+    }
+}
+
+internal sealed class FakeNetworkChangeSource : INetworkChangeSource
+{
+    private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal int Waits { get; private set; }
+
+    public Task WaitForChangeAsync(CancellationToken cancellationToken = default)
+    {
+        Waits += 1;
+        return Volatile.Read(ref _next).Task.WaitAsync(cancellationToken);
+    }
+
+    internal void Trigger()
+    {
+        var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked.Exchange(ref _next, next).TrySetResult();
     }
 }
 

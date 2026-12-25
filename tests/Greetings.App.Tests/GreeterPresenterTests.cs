@@ -690,6 +690,22 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task Brightness_requests_below_five_percent_are_clamped()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(0);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 5);
+
+        Assert.Equal([5], controls.BrightnessSets);
+        harness.View.ChangeAudio(0);
+        await WaitUntilAsync(() => harness.View.Last.AudioPercent == 0);
+        Assert.Equal([0], controls.AudioSets);
+    }
+
+    [Fact]
     public async Task Interleaved_brightness_and_audio_changes_keep_the_latest_of_each()
     {
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -759,6 +775,30 @@ public sealed class GreeterPresenterTests
 
         Assert.Equal([60], controls.BrightnessSets);
         Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_network_change_event_refreshes_the_glyph_immediately()
+    {
+        var network = new FakeNetworkStatusReader(NetworkStatus.None);
+        var events = new FakeNetworkChangeSource();
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Network = network,
+            NetworkEvents = events,
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => events.Waits >= 1);
+        Assert.False(harness.View.Last.ShowNetwork);
+
+        network.Status = new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi");
+        events.Trigger();
+        await WaitUntilAsync(() => harness.View.Last.ShowNetwork);
+
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
+        Assert.True(network.Reads > 1);
+        await harness.Presenter.DeactivateAsync();
     }
 
     [Fact]
@@ -920,6 +960,8 @@ public sealed class GreeterPresenterTests
 
         internal IUserSessionPresence Presence { get; set; } = new FakeUserSessionPresence();
 
+        internal INetworkChangeSource NetworkEvents { get; set; } = NoNetworkChangeSource.Instance;
+
         internal List<Exception> Reports { get; } = [];
 
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
@@ -978,6 +1020,7 @@ public sealed class GreeterPresenterTests
                     new FakeBatteryReader(battery)),
                 Controls = Controls,
                 Network = Network,
+                NetworkEvents = NetworkEvents,
                 Presence = Presence,
                 LastSessions = lastSessions,
                 Power = power,

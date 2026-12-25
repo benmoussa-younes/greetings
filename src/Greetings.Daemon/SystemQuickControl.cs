@@ -41,7 +41,7 @@ internal static class Brightness
             return null;
         }
 
-        var clamped = Math.Clamp(percent, 0, 100);
+        var clamped = Math.Clamp(percent, QuickStatus.MinimumBrightnessPercent, 100);
         var target = (long)Math.Round(clamped * maximum / 100.0, MidpointRounding.AwayFromZero);
         try
         {
@@ -55,7 +55,12 @@ internal static class Brightness
     }
 
     internal static int? Percent(long current, long maximum) =>
-        maximum > 0 ? (int)Math.Round(Math.Clamp(current, 0, maximum) * 100.0 / maximum, MidpointRounding.AwayFromZero) : null;
+        maximum > 0
+            ? Math.Clamp(
+                (int)Math.Round(Math.Clamp(current, 0, maximum) * 100.0 / maximum, MidpointRounding.AwayFromZero),
+                QuickStatus.MinimumBrightnessPercent,
+                100)
+            : null;
 
     private static bool TryReadDevice(string root, out long current, out long maximum, out string brightnessPath)
     {

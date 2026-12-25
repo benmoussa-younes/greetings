@@ -23,6 +23,7 @@ internal sealed class CompositionRoot
         Status = new SystemStatusReader(new ProcStatusSource(), new UPowerBatteryReader());
         Controls = new UnixControlClient(ControlEndpoints.ResolveSocketPath(Environment.GetEnvironmentVariable));
         Network = new NetworkStatusReader();
+        NetworkEvents = new NetworkManagerChangeSource();
         Presence = new LogindUserSessionPresence();
     }
 
@@ -42,6 +43,8 @@ internal sealed class CompositionRoot
 
     internal INetworkStatusReader Network { get; }
 
+    internal INetworkChangeSource NetworkEvents { get; }
+
     internal IUserSessionPresence Presence { get; }
 
     internal BrandingConfig LoadBranding() => Branding.Load().ValueOr(BrandingConfig.Default);
@@ -58,6 +61,7 @@ internal sealed class CompositionRoot
             Power = Power,
             Controls = Controls,
             Network = Network,
+            NetworkEvents = NetworkEvents,
             Presence = Presence,
             Branding = Branding,
             Report = report,

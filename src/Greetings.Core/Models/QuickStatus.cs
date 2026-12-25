@@ -5,6 +5,8 @@ namespace Greetings.Core.Models;
 
 public sealed record QuickStatus(int? BrightnessPercent, int? AudioPercent)
 {
+    public const int MinimumBrightnessPercent = 5;
+
     public static QuickStatus Unavailable { get; } = new(null, null);
 
     public bool HasBrightness => BrightnessPercent is not null;

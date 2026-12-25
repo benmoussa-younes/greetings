@@ -998,7 +998,7 @@ public sealed class GreeterViewTests
 
                 window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
                 Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
-                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsFocused);
 
                 window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
                 Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
@@ -1212,6 +1212,7 @@ public sealed class GreeterViewTests
                 Settle(window);
                 Assert.True(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
                 Assert.Equal("60 %", view.FindControl<TextBlock>("BrightnessValue")!.Text);
+                Assert.Equal(5, view.FindControl<Slider>("BrightnessSlider")!.Minimum);
                 view.FindControl<Slider>("BrightnessSlider")!.Value = 75;
                 Assert.Equal([75], brightness);
 
@@ -1229,6 +1230,7 @@ public sealed class GreeterViewTests
                 Settle(window);
                 Assert.True(view.FindControl<Border>("AudioPopover")!.IsVisible);
                 Assert.False(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                Assert.Equal(0, view.FindControl<Slider>("AudioSlider")!.Minimum);
                 view.FindControl<Slider>("AudioSlider")!.Value = 25;
                 Assert.Equal([25], audio);
                 view.Render(StatusSnapshot() with { AudioPercent = 25 });

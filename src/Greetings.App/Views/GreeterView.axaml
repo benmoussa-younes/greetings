@@ -288,6 +288,32 @@
                     StrokeJoin="Round" />
             </Button>
           </StackPanel>
+          <Border x:Name="BrightnessReadout"
+                  HorizontalAlignment="Right"
+                  Background="{DynamicResource GreeterSurface}"
+                  BorderBrush="{DynamicResource GreeterRuleStrong}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="10,6"
+                  IsVisible="False">
+            <TextBlock x:Name="BrightnessText"
+                       Text="{Binding BrightnessLine}"
+                       FontSize="13"
+                       Foreground="{DynamicResource GreeterText}" />
+          </Border>
+          <Border x:Name="AudioReadout"
+                  HorizontalAlignment="Right"
+                  Background="{DynamicResource GreeterSurface}"
+                  BorderBrush="{DynamicResource GreeterRuleStrong}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="10,6"
+                  IsVisible="False">
+            <TextBlock x:Name="AudioText"
+                       Text="{Binding AudioLine}"
+                       FontSize="13"
+                       Foreground="{DynamicResource GreeterText}" />
+          </Border>
           <Border x:Name="NetworkReadout"
                   HorizontalAlignment="Right"
                   Background="{DynamicResource GreeterSurface}"
@@ -680,8 +706,9 @@
         <Button x:Name="RestartButton"
                 Height="48"
                 IsEnabled="{Binding !Busy}">
-          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Path Width="20"
+          <Grid ColumnDefinitions="20,*" VerticalAlignment="Center">
+            <Path Grid.Column="0"
+                  Width="20"
                   Height="20"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
@@ -690,18 +717,22 @@
                   StrokeThickness="1.8"
                   StrokeLineCap="Round"
                   StrokeJoin="Round" />
-            <TextBlock Text="Restart"
+            <TextBlock Grid.Column="1"
+                       Text="Restart"
+                       Margin="12,0,0,0"
                        FontSize="15"
                        FontWeight="Medium"
                        Foreground="{DynamicResource GreeterText}"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+                       VerticalAlignment="Center"
+                       TextAlignment="Left" />
+          </Grid>
         </Button>
         <Button x:Name="PowerOffButton"
                 Height="48"
                 IsEnabled="{Binding !Busy}">
-          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Path Width="20"
+          <Grid ColumnDefinitions="20,*" VerticalAlignment="Center">
+            <Path Grid.Column="0"
+                  Width="20"
                   Height="20"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
@@ -710,12 +741,15 @@
                   StrokeThickness="1.8"
                   StrokeLineCap="Round"
                   StrokeJoin="Round" />
-            <TextBlock Text="Shut down"
+            <TextBlock Grid.Column="1"
+                       Text="Shut down"
+                       Margin="12,0,0,0"
                        FontSize="15"
                        FontWeight="Medium"
                        Foreground="{DynamicResource GreeterText}"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+                       VerticalAlignment="Center"
+                       TextAlignment="Left" />
+          </Grid>
         </Button>
       </StackPanel>
     </Border>
@@ -745,7 +779,7 @@
                      Foreground="{DynamicResource GreeterText}" />
         </Grid>
         <Slider x:Name="BrightnessSlider"
-                Minimum="0"
+                Minimum="5"
                 Maximum="100"
                 SmallChange="5"
                 LargeChange="10"

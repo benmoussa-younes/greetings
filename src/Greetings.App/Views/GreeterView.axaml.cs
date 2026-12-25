@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using Core.Results;
 using Greetings.App.Input;
 using Greetings.Core.Branding;
+using Greetings.Core.Models;
 
 namespace Greetings.App.Views;
 
@@ -37,6 +38,10 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         BatteryButton.PointerExited += OnBatteryExited;
         NetworkButton.PointerEntered += OnNetworkEntered;
         NetworkButton.PointerExited += OnNetworkExited;
+        BrightnessButton.PointerEntered += OnBrightnessEntered;
+        BrightnessButton.PointerExited += OnBrightnessExited;
+        AudioButton.PointerEntered += OnAudioEntered;
+        AudioButton.PointerExited += OnAudioExited;
         BrightnessSlider.ValueChanged += OnBrightnessSliderChanged;
         AudioSlider.ValueChanged += OnAudioSliderChanged;
         RestartButton.Click += OnRestartClick;
@@ -125,6 +130,16 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             NetworkReadout.IsVisible = false;
         }
 
+        if (!snapshot.ShowBrightness)
+        {
+            BrightnessReadout.IsVisible = false;
+        }
+
+        if (!snapshot.ShowAudio)
+        {
+            AudioReadout.IsVisible = false;
+        }
+
         if (snapshot.Busy || snapshot.HasConfirmation)
         {
             ClosePopovers();
@@ -173,6 +188,16 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             {
                 NetworkReadout.IsVisible = hovered;
             }
+
+            if (ReferenceEquals(button, BrightnessButton))
+            {
+                BrightnessReadout.IsVisible = hovered;
+            }
+
+            if (ReferenceEquals(button, AudioButton))
+            {
+                AudioReadout.IsVisible = hovered;
+            }
         }
     }
 
@@ -183,6 +208,14 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     private void OnNetworkEntered(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = true;
 
     private void OnNetworkExited(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = false;
+
+    private void OnBrightnessEntered(object? sender, PointerEventArgs e) => BrightnessReadout.IsVisible = true;
+
+    private void OnBrightnessExited(object? sender, PointerEventArgs e) => BrightnessReadout.IsVisible = false;
+
+    private void OnAudioEntered(object? sender, PointerEventArgs e) => AudioReadout.IsVisible = true;
+
+    private void OnAudioExited(object? sender, PointerEventArgs e) => AudioReadout.IsVisible = false;
 
     private DispatcherTimer CreateBusyTimer()
     {
@@ -335,9 +368,21 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
         if (PowerPopover.IsVisible)
         {
-            var command = PowerOffButton.IsFocused ? GreeterCommandIds.PowerOff : GreeterCommandIds.Reboot;
-            ClosePopovers();
-            CommandInvoked?.Invoke(command);
+            if (RestartButton.IsFocused)
+            {
+                ClosePopovers();
+                CommandInvoked?.Invoke(GreeterCommandIds.Reboot);
+            }
+            else if (PowerOffButton.IsFocused)
+            {
+                ClosePopovers();
+                CommandInvoked?.Invoke(GreeterCommandIds.PowerOff);
+            }
+            else
+            {
+                ClosePopovers();
+            }
+
             return;
         }
 
@@ -395,10 +440,15 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             case GreeterKey.Up or GreeterKey.Down when BrightnessPopover.IsVisible || AudioPopover.IsVisible:
                 break;
             case GreeterKey.Up or GreeterKey.Down when PowerPopover.IsVisible:
-                var powerIndex = PowerOffButton.IsFocused ? 1 : 0;
-                var powerStep = key == GreeterKey.Up ? -1 : 1;
-                var nextPower = (powerIndex + powerStep + 2) % 2;
-                (nextPower == 0 ? RestartButton : PowerOffButton).Focus();
+                if (!RestartButton.IsFocused && !PowerOffButton.IsFocused)
+                {
+                    (key == GreeterKey.Down ? RestartButton : PowerOffButton).Focus();
+                }
+                else
+                {
+                    (RestartButton.IsFocused ? PowerOffButton : RestartButton).Focus();
+                }
+
                 break;
             case GreeterKey.Up or GreeterKey.Down when SessionPopover.IsVisible && snapshot is not null && snapshot.ShowSessionChoice:
                 MoveSessionSelection(key == GreeterKey.Up ? -1 : 1);
@@ -679,7 +729,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
         ClosePopovers();
         PowerPopover.IsVisible = true;
-        RestartButton.Focus();
     }
 
     private void OnBrightnessClick(object? sender, RoutedEventArgs e)
@@ -747,7 +796,8 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             return;
         }
 
-        var next = Math.Clamp(current.Value + delta, 0, 100);
+        var minimum = brightness ? QuickStatus.MinimumBrightnessPercent : 0;
+        var next = Math.Clamp(current.Value + delta, minimum, 100);
         if (next == current)
         {
             return;
