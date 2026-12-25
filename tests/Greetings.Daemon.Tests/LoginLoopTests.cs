@@ -141,6 +141,13 @@ public sealed class LoginLoopTests
     }
 
     [Fact]
+    public void The_console_guard_polls_at_a_bounded_low_energy_cadence()
+    {
+        Assert.True(LoginLoop.ConsoleGuardIntervalMilliseconds >= 100);
+        Assert.True(LoginLoop.ConsoleClearIntervalMilliseconds >= 1_000);
+    }
+
+    [Fact]
     public void An_adopted_session_is_detected_on_the_next_check()
     {
         using var directory = new TemporaryDirectory();

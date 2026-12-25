@@ -175,6 +175,95 @@ public sealed class QuickControlServerTests
     }
 
     [Fact]
+    public void The_first_sorted_backlight_device_is_used()
+    {
+        using var directory = new TempDir();
+        var root = Path.Combine(directory.Path, "backlight");
+        var first = Path.Combine(root, "a_device");
+        var second = Path.Combine(root, "b_device");
+        Directory.CreateDirectory(first);
+        Directory.CreateDirectory(second);
+        File.WriteAllText(Path.Combine(first, "brightness"), "100");
+        File.WriteAllText(Path.Combine(first, "max_brightness"), "1000");
+        File.WriteAllText(Path.Combine(second, "brightness"), "9");
+        File.WriteAllText(Path.Combine(second, "max_brightness"), "10");
+
+        Assert.Equal(10, Brightness.Read(root));
+        Assert.Equal(25, Brightness.Set(root, 25));
+        Assert.Equal("250", File.ReadAllText(Path.Combine(first, "brightness")).Trim());
+        Assert.Equal("9", File.ReadAllText(Path.Combine(second, "brightness")).Trim());
+    }
+
+    [Fact]
+    public void Backend_exceptions_and_unknown_requests_become_error_replies()
+    {
+        var throwing = new ThrowingControlBackend();
+        var failed = ControlProtocol.DecodeReply(QuickControlServer.Handle(ControlProtocol.EncodeStatusRequest().Value, throwing).Value);
+        Assert.False(failed.Value.IsSuccess);
+        Assert.Equal(ControlErrorCodes.Failed, failed.Value.ErrorType);
+
+        var unknown = ControlProtocol.DecodeReply(QuickControlServer.Handle(Frame("""{"type":"boring"}"""), throwing).Value);
+        Assert.False(unknown.Value.IsSuccess);
+        Assert.Equal(ControlErrorCodes.InvalidRequest, unknown.Value.ErrorType);
+    }
+
+    [Fact]
+    public async Task A_fifth_control_connection_is_refused_until_a_slot_frees()
+    {
+        using var directory = new TempDir();
+        var path = directory.File("greet.sock");
+        var controlPath = ControlEndpoints.SocketForDevice(path);
+        using var stop = new CancellationTokenSource();
+        var backend = new FakeControlBackend(new QuickStatus(50, 30));
+        var listener = Task.Run(() => DaemonSocket.Listen(
+            new DaemonOptions { Command = DaemonCommand.Run, SocketPath = path },
+            null,
+            new FakeWorkerFactory(),
+            new FakeLifecycle(),
+            stop.Token,
+            null,
+            null,
+            null,
+            backend));
+        await WaitForAsync(() => File.Exists(controlPath));
+        var held = new List<System.Net.Sockets.Socket>();
+        try
+        {
+            for (var index = 0; index < QuickControlServer.MaximumConnections; index++)
+            {
+                var socket = new System.Net.Sockets.Socket(
+                    System.Net.Sockets.AddressFamily.Unix,
+                    System.Net.Sockets.SocketType.Stream,
+                    System.Net.Sockets.ProtocolType.Unspecified);
+                await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(controlPath));
+                await socket.SendAsync(new byte[] { 0 });
+                held.Add(socket);
+            }
+
+            await Task.Delay(150);
+            var refused = await new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500)).ReadAsync();
+            Assert.True(refused.IsFailure);
+
+            held[0].Dispose();
+            held.RemoveAt(0);
+            await Task.Delay(150);
+            var accepted = await new UnixControlClient(controlPath, TimeSpan.FromMilliseconds(500)).ReadAsync();
+            Assert.True(accepted.IsSuccess);
+            Assert.Equal(50, accepted.Value.BrightnessPercent);
+        }
+        finally
+        {
+            foreach (var socket in held)
+            {
+                socket.Dispose();
+            }
+
+            await stop.CancelAsync();
+            Assert.Equal(0, await listener.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+    }
+
+    [Fact]
     public void Brightness_reads_and_clamps_sysfs_percent()
     {
         using var directory = new TempDir();
@@ -227,6 +316,24 @@ public sealed class QuickControlServerTests
                 Directory.Delete(Path, recursive: true);
             }
         }
+    }
+
+    private static byte[] Frame(string json)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes(json);
+        var frame = new byte[4 + payload.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame, 4);
+        return frame;
+    }
+
+    private sealed class ThrowingControlBackend : IQuickControlBackend
+    {
+        public QuickStatus Read() => throw new IOException("backend down");
+
+        public QuickStatus SetBrightness(int percent) => throw new IOException("backend down");
+
+        public QuickStatus SetAudio(int percent) => throw new IOException("backend down");
     }
 
     private sealed class FakeControlBackend(QuickStatus initial) : IQuickControlBackend

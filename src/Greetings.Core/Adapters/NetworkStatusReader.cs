@@ -27,6 +27,11 @@ public sealed class NetworkStatusReader(string root = "/sys/class/net", Func<str
                     continue;
                 }
 
+                if (!Directory.Exists(Path.Combine(directory, "device")))
+                {
+                    continue;
+                }
+
                 var state = ReadText(Path.Combine(directory, "operstate"));
                 if (!string.Equals(state, "up", StringComparison.Ordinal))
                 {

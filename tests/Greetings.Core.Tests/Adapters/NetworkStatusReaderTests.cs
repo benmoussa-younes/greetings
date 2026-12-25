@@ -202,10 +202,48 @@ public sealed class NetworkStatusReaderTests : IDisposable
         }
     }
 
-    private void Interface(string name, string state, string carrier, bool wireless)
+    [Fact]
+    public void Virtual_interfaces_without_a_device_link_are_not_shown()
+    {
+        Interface("docker0", "up", "1", wireless: false, physical: false);
+        Interface("tun0", "up", "1", wireless: false, physical: false);
+
+        Assert.False(new NetworkStatusReader(_root, _ => null).Read().IsConnected);
+    }
+
+    [Fact]
+    public void Wired_status_lines_cover_interface_and_missing_interface_names()
+    {
+        Assert.Equal("Ethernet · enp4s0", new NetworkStatus(NetworkConnectionKind.Wired, "enp4s0", "").Line);
+        Assert.Equal("Ethernet connected", new NetworkStatus(NetworkConnectionKind.Wired).Line);
+        Assert.Equal("Wi-Fi connected", new NetworkStatus(NetworkConnectionKind.Wireless).Line);
+    }
+
+    [Fact]
+    public void The_ssid_provider_is_only_called_for_wireless_interfaces()
+    {
+        Interface("enp4s0", "up", "1", wireless: false);
+        var calls = 0;
+
+        var status = new NetworkStatusReader(_root, name =>
+        {
+            calls += 1;
+            return "SSID";
+        }).Read();
+
+        Assert.Equal(NetworkConnectionKind.Wired, status.Kind);
+        Assert.Equal(0, calls);
+    }
+
+    private void Interface(string name, string state, string carrier, bool wireless, bool physical = true)
     {
         var directory = Path.Combine(_root, name);
         Directory.CreateDirectory(directory);
+        if (physical)
+        {
+            Directory.CreateDirectory(Path.Combine(directory, "device"));
+        }
+
         File.WriteAllText(Path.Combine(directory, "operstate"), state + "\n");
         File.WriteAllText(Path.Combine(directory, "carrier"), carrier + "\n");
         if (wireless)

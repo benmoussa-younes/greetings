@@ -73,6 +73,68 @@ public sealed class ControlProtocolTests
     }
 
     [Fact]
+    public void An_unknown_request_kind_is_reported_without_a_value()
+    {
+        var decoded = ControlProtocol.DecodeRequest(Frame("""{"type":"boring"}"""));
+
+        Assert.True(decoded.IsSuccess);
+        Assert.Equal(ControlRequestKind.Unknown, decoded.Value.Kind);
+    }
+
+    [Fact]
+    public void A_set_request_without_a_valid_value_is_refused()
+    {
+        var missing = ControlProtocol.DecodeRequest(Frame("""{"type":"set_brightness"}"""));
+        var wrongType = ControlProtocol.DecodeRequest(Frame("""{"type":"set_audio","value":"loud"}"""));
+
+        Assert.True(missing.TryGetError(out var missingError));
+        Assert.Equal(ControlErrorCodes.InvalidRequest, missingError.Code);
+        Assert.True(wrongType.IsFailure);
+        Assert.True(ControlProtocol.DecodeRequest(Frame("not-json")).IsFailure);
+        Assert.True(ControlProtocol.DecodeRequest(Frame("""{"value":5}""")).IsFailure);
+    }
+
+    [Fact]
+    public void Status_replies_clamp_out_of_range_values()
+    {
+        var decoded = ControlProtocol.DecodeReply(ControlProtocol.EncodeStatusReply(new QuickStatus(150, -5)).Value);
+
+        Assert.True(decoded.IsSuccess);
+        Assert.Equal(100, decoded.Value.Status!.BrightnessPercent);
+        Assert.Equal(0, decoded.Value.Status!.AudioPercent);
+    }
+
+    [Fact]
+    public void An_unexpected_reply_type_is_refused()
+    {
+        var decoded = ControlProtocol.DecodeReply(Frame("""{"type":"boring"}"""));
+
+        Assert.True(decoded.TryGetError(out var error));
+        Assert.Equal(ControlErrorCodes.Malformed, error.Code);
+    }
+
+    [Fact]
+    public void A_length_that_disagrees_with_the_payload_is_refused()
+    {
+        var valid = ControlProtocol.EncodeStatusRequest().Value;
+        var truncated = valid[..^1];
+
+        Assert.True(ControlProtocol.DecodeRequest(truncated).IsFailure);
+        Assert.True(ControlProtocol.DecodeRequest([]).IsFailure);
+        Assert.True(ControlProtocol.DecodeRequest([0, 0, 0, 0]).IsFailure);
+        Assert.True(ControlProtocol.DecodeRequest([0, 0, 0, 0x7f]).IsFailure);
+    }
+
+    private static byte[] Frame(string json)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes(json);
+        var frame = new byte[4 + payload.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame, 4);
+        return frame;
+    }
+
+    [Fact]
     public void A_malformed_frame_is_refused()
     {
         var broken = new byte[4];

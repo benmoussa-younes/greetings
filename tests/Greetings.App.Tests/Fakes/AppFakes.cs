@@ -65,6 +65,10 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
     internal CoreError? Failure { get; set; }
 
+    internal CoreError? ReadFailure { get; set; }
+
+    internal int Reads { get; private set; }
+
     internal TaskCompletionSource? Hold { get; set; }
 
     internal Exception? Throw { get; set; }
@@ -73,8 +77,13 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
     internal int MaxInFlight { get; private set; }
 
-    public ValueTask<Result<QuickStatus>> ReadAsync(CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(Result<QuickStatus>.Success(Status));
+    public ValueTask<Result<QuickStatus>> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        Reads += 1;
+        return ValueTask.FromResult(ReadFailure is { } failure
+            ? Result<QuickStatus>.Failure(failure)
+            : Result<QuickStatus>.Success(Status));
+    }
 
     public async ValueTask<Result<QuickStatus>> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
     {
@@ -147,7 +156,13 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
 internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkStatusReader
 {
-    public NetworkStatus Read() => status;
+    internal int Reads { get; private set; }
+
+    public NetworkStatus Read()
+    {
+        Reads += 1;
+        return status;
+    }
 }
 
 internal sealed class FakeBatteryReader(BatteryStatus? battery) : IBatteryReader

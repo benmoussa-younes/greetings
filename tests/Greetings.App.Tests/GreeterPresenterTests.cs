@@ -678,6 +678,89 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task Each_status_refresh_reads_the_control_service_and_network_once()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(40, 30));
+        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wired, "enp4s0"));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls, Network = network }.Build();
+
+        await harness.Presenter.InitializeAsync();
+        Assert.Equal(1, controls.Reads);
+        Assert.Equal(1, network.Reads);
+
+        await harness.Presenter.RefreshStatusAsync();
+        Assert.Equal(2, controls.Reads);
+        Assert.Equal(2, network.Reads);
+
+        await harness.Presenter.ResumeAsync();
+        Assert.Equal(3, controls.Reads);
+        Assert.Equal(3, network.Reads);
+    }
+
+    [Fact]
+    public async Task A_failed_control_read_hides_brightness_and_audio_without_a_banner()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(40, 30))
+        {
+            ReadFailure = new CoreError(ControlErrorCodes.Unavailable, "controls unavailable"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+
+        await harness.Presenter.InitializeAsync();
+
+        Assert.Null(harness.View.Last.BrightnessPercent);
+        Assert.Null(harness.View.Last.AudioPercent);
+        Assert.False(harness.View.Last.ShowBrightness);
+        Assert.False(harness.View.Last.ShowAudio);
+        Assert.Null(harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public async Task Quick_control_changes_are_ignored_while_a_power_action_is_busy()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 50));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
+        harness.View.Invoke(GreeterCommandIds.Confirm);
+        await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
+
+        harness.View.ChangeBrightness(90);
+        harness.View.ChangeAudio(90);
+
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+        harness.Power.Hold.SetResult();
+        await WaitUntilAsync(() => !harness.View.Busy);
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_failed_audio_control_keeps_the_typed_password()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30))
+        {
+            Failure = new CoreError(ControlErrorCodes.Failed, "audio refused"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "typed";
+        var clears = harness.View.ClearCount;
+        var focuses = harness.View.FocusCount;
+
+        harness.View.ChangeAudio(20);
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("audio refused", harness.View.Last.Banner);
+        Assert.Equal("typed", harness.View.Password);
+        Assert.Equal(clears, harness.View.ClearCount);
+        Assert.Equal(focuses, harness.View.FocusCount);
+    }
+
+    [Fact]
     public async Task A_failed_quick_control_shows_the_banner()
     {
         var controls = new FakeQuickControl(new QuickStatus(50, 30))
@@ -697,6 +780,19 @@ public sealed class GreeterPresenterTests
         Assert.Equal("typed-password", harness.View.Password);
         Assert.Equal(clears, harness.View.ClearCount);
         Assert.Equal(focuses, harness.View.FocusCount);
+    }
+
+    [Theory]
+    [InlineData(BatteryState.Charging, 55, "Battery 55 % · charging")]
+    [InlineData(BatteryState.Full, 100, "Battery 100 % · charging")]
+    [InlineData(BatteryState.PendingCharge, 80, "Battery 80 % · charging")]
+    [InlineData(BatteryState.Discharging, 42, "Battery 42 % · discharging")]
+    [InlineData(BatteryState.PendingDischarge, 41, "Battery 41 % · discharging")]
+    [InlineData(BatteryState.Empty, 0, "Battery 0 % · empty")]
+    [InlineData(BatteryState.Unknown, 50, null)]
+    public void The_battery_line_names_the_state(BatteryState state, double percentage, string? expected)
+    {
+        Assert.Equal(expected, GreeterPresenter.DescribeBattery(new BatteryStatus(state, percentage)));
     }
 
     [Fact]
