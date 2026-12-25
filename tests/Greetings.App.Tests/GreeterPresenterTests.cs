@@ -595,7 +595,7 @@ public sealed class GreeterPresenterTests
             harness.View.ChangeBrightness(value);
         }
 
-        await Task.Delay(100);
+        Assert.Equal(1, controls.InFlight);
         Assert.Equal(1, controls.MaxInFlight);
         hold.SetResult();
         await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 50);
@@ -603,6 +603,78 @@ public sealed class GreeterPresenterTests
         Assert.Equal(1, controls.MaxInFlight);
         Assert.True(controls.BrightnessSets.Count <= 2, $"the drag sent {controls.BrightnessSets.Count} requests");
         Assert.Equal(50, controls.BrightnessSets[^1]);
+    }
+
+    [Fact]
+    public async Task Interleaved_brightness_and_audio_changes_keep_the_latest_of_each()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+        harness.View.ChangeAudio(50);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 40 && harness.View.Last.AudioPercent == 50);
+
+        Assert.Equal(1, controls.MaxInFlight);
+        Assert.Equal([20, 40], controls.BrightnessSets);
+        Assert.Equal([50], controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task Deactivation_cancels_pending_control_work_without_a_banner()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+
+        await harness.Presenter.DeactivateAsync();
+        controls.Hold = null;
+        await harness.Presenter.ActivateAsync();
+        harness.View.ChangeBrightness(60);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 60);
+
+        Assert.Null(harness.View.Last.Banner);
+        Assert.Equal([60], controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_control_exception_clears_pending_values_and_the_next_change_works()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10))
+        {
+            Hold = hold,
+            Throw = new InvalidOperationException("boom"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.Reports.Count == 1);
+
+        controls.Throw = null;
+        controls.Hold = null;
+        harness.View.ChangeBrightness(60);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 60);
+
+        Assert.Equal([60], controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
     }
 
     [Fact]
@@ -668,6 +740,8 @@ public sealed class GreeterPresenterTests
 
         internal INetworkStatusReader Network { get; set; } = NoNetworkStatusReader.Instance;
 
+        internal List<Exception> Reports { get; } = [];
+
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
         {
             _replies = replies;
@@ -729,9 +803,10 @@ public sealed class GreeterPresenterTests
                 Branding = new BrandingLoader("/srv/absent/branding.json"),
                 Time = new FixedTimeProvider(Noon),
                 Delay = delay.WaitAsync,
+                Report = Reports.Add,
             };
 
-            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions);
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions, Reports);
         }
     }
 
@@ -743,7 +818,8 @@ public sealed class GreeterPresenterTests
         GatedDelay Delay,
         FakePowerService Power,
         FakeUserDirectory Users,
-        FakeSessionDirectory Sessions);
+        FakeSessionDirectory Sessions,
+        List<Exception> Reports);
 
     private sealed class RecordingChannel : IGreetdChannel
     {

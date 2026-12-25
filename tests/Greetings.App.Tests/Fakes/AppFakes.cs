@@ -67,6 +67,8 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
 
     internal TaskCompletionSource? Hold { get; set; }
 
+    internal Exception? Throw { get; set; }
+
     internal int InFlight { get; private set; }
 
     internal int MaxInFlight { get; private set; }
@@ -81,7 +83,12 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
         {
             if (Hold is { } hold)
             {
-                await hold.Task.ConfigureAwait(false);
+                await hold.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (Throw is { } exception)
+            {
+                throw exception;
             }
 
             if (Failure is { } failure)
@@ -106,7 +113,12 @@ internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
         {
             if (Hold is { } hold)
             {
-                await hold.Task.ConfigureAwait(false);
+                await hold.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (Throw is { } exception)
+            {
+                throw exception;
             }
 
             if (Failure is { } failure)
@@ -197,6 +209,8 @@ internal sealed class FakePowerService : IPowerService
     internal Result<bool> Outcome { get; set; } = Result<bool>.Success(true);
 
     internal TaskCompletionSource? Hold { get; set; }
+
+    internal Exception? Throw { get; set; }
 
     public async ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
     {

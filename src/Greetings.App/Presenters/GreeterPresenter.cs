@@ -74,6 +74,8 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private bool _levelPumpRunning;
 
+    private Task? _levelPump;
+
     public GreeterPresenter(IGreeterView view, GreeterPresenterOptions options)
         : base(view)
     {
@@ -347,12 +349,21 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private async ValueTask StopAsync()
     {
         await _lifetime.CancelAsync().ConfigureAwait(true);
+        Task? pump;
+        lock (_levelGate)
+        {
+            _pendingBrightness = null;
+            _pendingAudio = null;
+            pump = _levelPump;
+            _levelPump = null;
+        }
 
         var clock = _clock;
         var status = _status;
         _clock = null;
         _status = null;
 
+        await SettleAsync(pump).ConfigureAwait(true);
         await SettleAsync(clock).ConfigureAwait(true);
         await SettleAsync(status).ConfigureAwait(true);
         await CancelPendingAsync().ConfigureAwait(true);
@@ -520,8 +531,14 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
     private void QueueLevel(int percent, bool brightness)
     {
         var clamped = Math.Clamp(percent, 0, 100);
+        Task? pump = null;
         lock (_levelGate)
         {
+            if (_lifetime.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (brightness)
             {
                 _pendingBrightness = clamped;
@@ -537,12 +554,12 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             }
 
             _levelPumpRunning = true;
+            pump = PumpLevelsAsync(_lifetime.Token);
+            _levelPump = pump;
         }
-
-        Dispatch(PumpLevelsAsync);
     }
 
-    private async Task PumpLevelsAsync()
+    private async Task PumpLevelsAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -552,6 +569,14 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
                 int? audio;
                 lock (_levelGate)
                 {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        _pendingBrightness = null;
+                        _pendingAudio = null;
+                        _levelPumpRunning = false;
+                        return;
+                    }
+
                     brightness = _pendingBrightness;
                     audio = _pendingAudio;
                     _pendingBrightness = null;
@@ -565,31 +590,47 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
                 if (brightness is int brightnessValue)
                 {
-                    await ApplyLevelAsync(brightnessValue, brightness: true).ConfigureAwait(true);
+                    await ApplyLevelAsync(brightnessValue, brightness: true, cancellationToken).ConfigureAwait(true);
                 }
 
                 if (audio is int audioValue)
                 {
-                    await ApplyLevelAsync(audioValue, brightness: false).ConfigureAwait(true);
+                    await ApplyLevelAsync(audioValue, brightness: false, cancellationToken).ConfigureAwait(true);
                 }
             }
         }
-        catch
+        catch (OperationCanceledException)
         {
             lock (_levelGate)
             {
+                _pendingBrightness = null;
+                _pendingAudio = null;
+                _levelPumpRunning = false;
+            }
+        }
+        catch (Exception exception)
+        {
+            lock (_levelGate)
+            {
+                _pendingBrightness = null;
+                _pendingAudio = null;
                 _levelPumpRunning = false;
             }
 
-            throw;
+            _options.Report?.Invoke(exception);
         }
     }
 
-    private async Task ApplyLevelAsync(int percent, bool brightness)
+    private async Task ApplyLevelAsync(int percent, bool brightness, CancellationToken cancellationToken)
     {
         var outcome = brightness
-            ? await _options.Controls.SetBrightnessAsync(percent, _lifetime.Token).ConfigureAwait(true)
-            : await _options.Controls.SetAudioAsync(percent, _lifetime.Token).ConfigureAwait(true);
+            ? await _options.Controls.SetBrightnessAsync(percent, cancellationToken).ConfigureAwait(true)
+            : await _options.Controls.SetAudioAsync(percent, cancellationToken).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         if (outcome.TryGetError(out var error))
         {
             ShowQuickControlError(error);
@@ -606,6 +647,11 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void ShowQuickControlError(CoreError error)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         _snapshot = _snapshot with { Banner = Describe(error) };
         View.ShowError(error);
         Render();
