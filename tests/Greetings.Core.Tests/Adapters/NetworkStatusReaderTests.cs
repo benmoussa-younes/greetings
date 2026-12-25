@@ -88,14 +88,6 @@ public sealed class NetworkStatusReaderTests : IDisposable
         Assert.False(status.IsConnected);
     }
 
-    [Fact]
-    public void The_networkmanager_parser_reads_the_active_ssid_and_unescapes_colons()
-    {
-        var output = "no:Other\r\nyes:My\\:Net\r\nno:Guest\r\n";
-
-        Assert.Equal("My:Net", NetworkManagerSsid.ParseActiveSsid(output));
-        Assert.Null(NetworkManagerSsid.ParseActiveSsid("no:Other\r\n"));
-    }
 
     private void Interface(string name, string state, string carrier, bool wireless)
     {

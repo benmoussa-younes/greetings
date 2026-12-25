@@ -1,16 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.ComponentModel;
-using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Text;
+using Tmds.DBus.Protocol;
 
 namespace Greetings.Core.Adapters;
 
+[SupportedOSPlatform("linux")]
 internal static class NetworkManagerSsid
 {
-    private const string Command = "/usr/bin/nmcli";
+    private const string Destination = "org.freedesktop.NetworkManager";
 
-    private static readonly TimeSpan Budget = TimeSpan.FromMilliseconds(1_000);
+    private const string ManagerPath = "/org/freedesktop/NetworkManager";
+
+    private const string ManagerInterface = "org.freedesktop.NetworkManager";
+
+    private const string DeviceInterface = "org.freedesktop.NetworkManager.Device";
+
+    private const string WirelessInterface = "org.freedesktop.NetworkManager.Device.Wireless";
+
+    private const string AccessPointInterface = "org.freedesktop.NetworkManager.AccessPoint";
+
+    private const string PropertiesInterface = "org.freedesktop.DBus.Properties";
+
+    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
     internal static string? Read(string interfaceName)
     {
@@ -19,96 +33,71 @@ internal static class NetworkManagerSsid
             return null;
         }
 
-        try
-        {
-            var request = new ProcessStartInfo
-            {
-                FileName = Command,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            request.ArgumentList.Add("-t");
-            request.ArgumentList.Add("-f");
-            request.ArgumentList.Add("ACTIVE,SSID");
-            request.ArgumentList.Add("dev");
-            request.ArgumentList.Add("wifi");
-            request.Environment["LC_ALL"] = "C";
-            using var process = Process.Start(request);
-            if (process is null)
-            {
-                return null;
-            }
-
-            var output = process.StandardOutput.ReadToEnd();
-            _ = process.StandardError.ReadToEnd();
-            if (!process.WaitForExit((int)Budget.TotalMilliseconds))
-            {
-                process.Kill(entireProcessTree: true);
-                return null;
-            }
-
-            return ParseActiveSsid(output);
-        }
-        catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
+        var address = DBusAddress.System;
+        if (address is null)
         {
             return null;
         }
+
+        DBusConnection? connection = null;
+        try
+        {
+            connection = new DBusConnection(address);
+            connection.ConnectAsync().AsTask().WaitAsync(Budget).GetAwaiter().GetResult();
+            var device = connection
+                .CallMethodAsync(
+                    BuildDeviceByInterface(connection, interfaceName),
+                    static (message, _) => message.GetBodyReader().ReadObjectPathAsString(),
+                    null)
+                .WaitAsync(Budget).GetAwaiter().GetResult();
+            if (string.IsNullOrEmpty(device) || device == "/")
+            {
+                return null;
+            }
+
+            var accessPoint = connection
+                .CallMethodAsync(
+                    BuildProperty(connection, device, WirelessInterface, "ActiveAccessPoint"),
+                    static (message, _) => message.GetBodyReader().ReadVariantValue().GetObjectPathAsString(),
+                    null)
+                .WaitAsync(Budget).GetAwaiter().GetResult();
+            if (string.IsNullOrEmpty(accessPoint) || accessPoint == "/")
+            {
+                return null;
+            }
+
+            var ssid = connection
+                .CallMethodAsync(
+                    BuildProperty(connection, accessPoint, AccessPointInterface, "Ssid"),
+                    static (message, _) => message.GetBodyReader().ReadVariantValue().GetArray<byte>(),
+                    null)
+                .WaitAsync(Budget).GetAwaiter().GetResult();
+            return ssid.Length == 0 ? null : Encoding.UTF8.GetString(ssid);
+        }
+        catch (Exception exception) when (exception is DBusExceptionBase or TimeoutException or IOException or ObjectDisposedException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+        finally
+        {
+            connection?.Dispose();
+        }
     }
 
-    internal static string? ParseActiveSsid(string output)
+    private static MessageBuffer BuildDeviceByInterface(DBusConnection connection, string interfaceName)
     {
-        ArgumentNullException.ThrowIfNull(output);
-
-        foreach (var line in output.Split('\n'))
-        {
-            var trimmed = line.TrimEnd('\r');
-            if (trimmed.Length == 0)
-            {
-                continue;
-            }
-
-            var separator = trimmed.IndexOf(':');
-            if (separator <= 0)
-            {
-                continue;
-            }
-
-            var active = trimmed[..separator];
-            if (!string.Equals(active, "yes", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var ssid = Unescape(trimmed[(separator + 1)..]);
-            if (ssid.Length > 0)
-            {
-                return ssid;
-            }
-        }
-
-        return null;
+        var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Destination, ManagerPath, ManagerInterface, "GetDeviceByIpIface", "s", MessageFlags.None);
+        writer.WriteString(interfaceName);
+        return writer.CreateMessage();
     }
 
-    private static string Unescape(string value)
+    private static MessageBuffer BuildProperty(DBusConnection connection, string path, string interfaceName, string property)
     {
-        if (!value.Contains('\\', StringComparison.Ordinal))
-        {
-            return value;
-        }
-
-        var builder = new System.Text.StringBuilder(value.Length);
-        for (var index = 0; index < value.Length; index++)
-        {
-            if (value[index] == '\\' && index + 1 < value.Length)
-            {
-                index += 1;
-            }
-
-            builder.Append(value[index]);
-        }
-
-        return builder.ToString();
+        var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Destination, path, PropertiesInterface, "Get", "ss", MessageFlags.None);
+        writer.WriteString(interfaceName);
+        writer.WriteString(property);
+        return writer.CreateMessage();
     }
 }

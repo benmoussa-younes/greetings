@@ -147,7 +147,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
             .ConfigureAwait(true);
         var quick = await Task.Run(async () => await _options.Controls.ReadAsync(cancellationToken).ConfigureAwait(false), cancellationToken)
             .ConfigureAwait(true);
-        var network = _options.Network.Read();
+        var network = await Task.Run(_options.Network.Read, cancellationToken).ConfigureAwait(true);
         var controls = quick.ValueOr(QuickStatus.Unavailable);
         _snapshot = _snapshot with
         {
