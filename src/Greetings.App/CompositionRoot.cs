@@ -6,6 +6,7 @@ using Greetings.App.Presenters;
 using Greetings.App.Views;
 using Greetings.Core.Adapters;
 using Greetings.Core.Branding;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 
 namespace Greetings.App;
@@ -20,6 +21,9 @@ internal sealed class CompositionRoot
         LastSessions = new LastSessionStore();
         Power = new LogindPowerService();
         Status = new SystemStatusReader(new ProcStatusSource(), new UPowerBatteryReader());
+        Controls = new UnixControlClient(ControlEndpoints.ResolveSocketPath(Environment.GetEnvironmentVariable));
+        Network = new NetworkStatusReader();
+        NetworkEvents = new NetworkManagerChangeSource();
     }
 
     internal BrandingLoader Branding { get; }
@@ -34,6 +38,12 @@ internal sealed class CompositionRoot
 
     internal IPowerService Power { get; }
 
+    internal IQuickControl Controls { get; }
+
+    internal INetworkStatusReader Network { get; }
+
+    internal INetworkChangeSource NetworkEvents { get; }
+
     internal BrandingConfig LoadBranding() => Branding.Load().ValueOr(BrandingConfig.Default);
 
     internal GreeterPresenter CreatePresenter(IGreeterView view, Action<Exception>? report) => new(
@@ -46,6 +56,9 @@ internal sealed class CompositionRoot
             Status = Status,
             LastSessions = LastSessions,
             Power = Power,
+            Controls = Controls,
+            Network = Network,
+            NetworkEvents = NetworkEvents,
             Branding = Branding,
             Report = report,
         });

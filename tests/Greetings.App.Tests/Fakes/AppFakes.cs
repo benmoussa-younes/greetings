@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Text;
 using Core.Results;
 using Greetings.Core.Adapters;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using Greetings.Core.Models;
 
@@ -51,6 +52,160 @@ internal sealed class FakeLastSessions : ILastSessionStore
     {
         _sessions[userName] = sessionName;
         return Result<string>.Success(userName);
+    }
+}
+
+internal sealed class FakeQuickControl(QuickStatus initial) : IQuickControl
+{
+    internal QuickStatus Status { get; private set; } = initial;
+
+    internal List<int> BrightnessSets { get; } = [];
+
+    internal List<int> AudioSets { get; } = [];
+
+    internal CoreError? Failure { get; set; }
+
+    internal CoreError? ReadFailure { get; set; }
+
+    internal int Reads { get; private set; }
+
+    internal TaskCompletionSource? Hold { get; set; }
+
+    internal Exception? Throw { get; set; }
+
+    internal int InFlight { get; private set; }
+
+    internal int MaxInFlight { get; private set; }
+
+    public ValueTask<Result<QuickStatus>> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        Reads += 1;
+        return ValueTask.FromResult(ReadFailure is { } failure
+            ? Result<QuickStatus>.Failure(failure)
+            : Result<QuickStatus>.Success(Status));
+    }
+
+    public async ValueTask<Result<QuickStatus>> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
+    {
+        Enter();
+        try
+        {
+            if (Hold is { } hold)
+            {
+                await hold.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (Throw is { } exception)
+            {
+                throw exception;
+            }
+
+            if (Failure is { } failure)
+            {
+                return Result<QuickStatus>.Failure(failure);
+            }
+
+            BrightnessSets.Add(percent);
+            Status = Status with { BrightnessPercent = Math.Clamp(percent, 0, 100) };
+            return Result<QuickStatus>.Success(Status);
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    public async ValueTask<Result<QuickStatus>> SetAudioAsync(int percent, CancellationToken cancellationToken = default)
+    {
+        Enter();
+        try
+        {
+            if (Hold is { } hold)
+            {
+                await hold.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (Throw is { } exception)
+            {
+                throw exception;
+            }
+
+            if (Failure is { } failure)
+            {
+                return Result<QuickStatus>.Failure(failure);
+            }
+
+            AudioSets.Add(percent);
+            Status = Status with { AudioPercent = Math.Clamp(percent, 0, 100) };
+            return Result<QuickStatus>.Success(Status);
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    private void Enter()
+    {
+        InFlight += 1;
+        MaxInFlight = Math.Max(MaxInFlight, InFlight);
+    }
+
+    private void Leave() => InFlight -= 1;
+}
+
+internal sealed class FakeNetworkStatusReader(NetworkStatus status) : INetworkStatusReader
+{
+    internal NetworkStatus Status { get; set; } = status;
+
+    internal int Reads { get; private set; }
+
+    public NetworkStatus Read()
+    {
+        Reads += 1;
+        return Status;
+    }
+}
+
+internal sealed class FakeNetworkChangeSource : INetworkChangeSource
+{
+    private readonly object _gate = new();
+    private readonly Queue<Exception> _failures = new();
+    private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _waits;
+
+    internal int Waits => Volatile.Read(ref _waits);
+
+    public void Close()
+    {
+    }
+
+    public Task WaitForChangeAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _waits);
+        lock (_gate)
+        {
+            if (_failures.Count > 0)
+            {
+                return Task.FromException(_failures.Dequeue());
+            }
+        }
+
+        return Volatile.Read(ref _next).Task.WaitAsync(cancellationToken);
+    }
+
+    internal void Trigger()
+    {
+        var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked.Exchange(ref _next, next).TrySetResult();
+    }
+
+    internal void FailOnce(Exception exception)
+    {
+        lock (_gate)
+        {
+            _failures.Enqueue(exception);
+        }
     }
 }
 
@@ -114,6 +269,8 @@ internal sealed class FakePowerService : IPowerService
 
     internal TaskCompletionSource? Hold { get; set; }
 
+    internal Exception? Throw { get; set; }
+
     public async ValueTask<Result<bool>> RebootAsync(CancellationToken cancellationToken = default)
     {
         Reboots += 1;
@@ -146,20 +303,29 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 
 internal sealed class GatedDelay
 {
-    private TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _gate = new();
+    private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _waiting;
 
-    internal int Waiting { get; private set; }
+    internal int Waiting => Volatile.Read(ref _waiting);
+
+    internal List<TimeSpan> Intervals { get; } = [];
 
     internal async Task WaitAsync(TimeSpan interval, CancellationToken cancellationToken)
     {
-        Waiting += 1;
-        var gate = Volatile.Read(ref _gate);
+        lock (_gate)
+        {
+            Intervals.Add(interval);
+        }
+
+        Interlocked.Increment(ref _waiting);
+        var gate = Volatile.Read(ref _next);
         await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal void Open()
     {
-        var gate = Interlocked.Exchange(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var gate = Interlocked.Exchange(ref _next, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
         gate.SetResult();
     }
 }

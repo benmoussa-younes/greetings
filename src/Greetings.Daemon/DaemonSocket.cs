@@ -3,6 +3,7 @@
 
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 
 namespace Greetings.Daemon;
@@ -10,7 +11,7 @@ namespace Greetings.Daemon;
 [SupportedOSPlatform("linux")]
 internal static class DaemonSocket
 {
-    internal static int Listen(DaemonOptions options, DeviceGrantService? grants, IWorkerSessionFactory factory, ISessionLifecycle lifecycle, CancellationToken cancellationToken, Action? onListening = null, PeerPolicy? devicePeers = null, PeerPolicy? protocolPeers = null)
+    internal static int Listen(DaemonOptions options, DeviceGrantService? grants, IWorkerSessionFactory factory, ISessionLifecycle lifecycle, CancellationToken cancellationToken, Action? onListening = null, PeerPolicy? devicePeers = null, PeerPolicy? protocolPeers = null, IQuickControlBackend? controlBackend = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -19,18 +20,25 @@ internal static class DaemonSocket
 
         var path = options.SocketPath;
         var protocolPath = GreetdEndpoints.ProtocolSocketFor(path);
+        var controlPath = ControlEndpoints.SocketForDevice(path);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path) ?? "/");
             using var listener = Bind(path, options.SocketGroup);
             using var protocolListener = Bind(protocolPath, options.SocketGroup);
-            Console.Error.WriteLine($"greetingsd: listening on {path} and {protocolPath}");
+            using var controlListener = Bind(controlPath, options.SocketGroup);
+            Console.Error.WriteLine($"greetingsd: listening on {path}, {protocolPath} and {controlPath}");
             onListening?.Invoke();
             var connection = new GreeterConnection(factory, lifecycle, options.SessionVtDevice);
             new Thread(() => ServeProtocol(protocolListener, connection, protocolPeers, cancellationToken))
             {
                 IsBackground = true,
                 Name = "greeter-protocol",
+            }.Start();
+            new Thread(() => QuickControlServer.Serve(controlListener, controlBackend ?? new SystemQuickControl(), protocolPeers, cancellationToken))
+            {
+                IsBackground = true,
+                Name = "greeter-controls",
             }.Start();
             return Accept(listener, options, grants, factory, lifecycle, devicePeers, cancellationToken);
         }
@@ -43,6 +51,7 @@ internal static class DaemonSocket
         {
             Remove(path);
             Remove(protocolPath);
+            Remove(controlPath);
         }
     }
 

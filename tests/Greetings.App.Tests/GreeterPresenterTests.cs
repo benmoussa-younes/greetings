@@ -7,6 +7,7 @@ using Greetings.App.Tests.Fakes;
 using Greetings.App.Views;
 using Greetings.Core.Adapters;
 using Greetings.Core.Branding;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using Greetings.Core.Models;
 
@@ -299,8 +300,10 @@ public sealed class GreeterPresenterTests
 
         Assert.Equal("09:05", harness.View.Last.Clock);
         Assert.Equal("Saturday 12 December 2026", harness.View.Last.Date);
-        Assert.Equal("Load 0.50 0.40 0.30 · Memory 4.0 / 16.0 GB · Up 2 h 05 min", harness.View.Last.StatusLine);
-        Assert.Equal("Battery 82 %", harness.View.Last.BatteryLine);
+        Assert.Equal("Battery 82 % · discharging", harness.View.Last.BatteryLine);
+        Assert.False(harness.View.Last.ShowNetwork);
+        Assert.Null(harness.View.Last.BrightnessPercent);
+        Assert.Null(harness.View.Last.AudioPercent);
     }
 
     [Fact]
@@ -398,9 +401,6 @@ public sealed class GreeterPresenterTests
         harness.View.Password = "typed-secret";
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        Assert.Equal("Restart now", harness.View.Last.ConfirmLabel);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.Reboots == 1);
 
         Assert.Equal(string.Empty, harness.View.Password);
@@ -409,37 +409,47 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
-    public async Task A_restart_asks_for_confirmation_before_it_reaches_logind()
+    public async Task A_restart_runs_immediately_without_confirmation()
     {
         var harness = NewHarness();
         await harness.Presenter.InitializeAsync();
 
         harness.View.Invoke(GreeterCommandIds.Reboot);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-
-        Assert.Equal("Restart the machine?", harness.View.Last.Confirmation);
-        Assert.Equal(0, harness.Power.Reboots);
-
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.Reboots == 1);
 
-        Assert.Null(harness.View.Last.Confirmation);
+        Assert.Equal(0, harness.Power.PowerOffs);
     }
 
     [Fact]
-    public async Task A_shutdown_asks_for_confirmation_and_reaches_logind()
+    public async Task A_shutdown_runs_immediately_without_confirmation()
     {
         var harness = NewHarness();
         await harness.Presenter.InitializeAsync();
 
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
-        Assert.Equal("Shut down the machine?", harness.View.Snapshots.First(s => s.Confirmation is not null).Confirmation);
-        Assert.Equal("Shut down now", harness.View.Snapshots.First(s => s.Confirmation is not null).ConfirmLabel);
         Assert.Equal(0, harness.Power.Reboots);
+    }
+
+    [Fact]
+    public async Task Repeated_power_commands_run_once()
+    {
+        var harness = NewHarness();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Power.Hold = hold;
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        await WaitUntilAsync(() => harness.Power.Reboots == 1);
+
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        harness.View.Invoke(GreeterCommandIds.Reboot);
+        hold.SetResult();
+        await WaitUntilAsync(() => !harness.View.Busy);
+
+        Assert.Equal(1, harness.Power.Reboots);
+        Assert.Equal(0, harness.Power.PowerOffs);
     }
 
     [Fact]
@@ -449,9 +459,6 @@ public sealed class GreeterPresenterTests
         harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await harness.Presenter.InitializeAsync();
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
 
         Assert.True(harness.View.Busy);
@@ -463,21 +470,6 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
-    public async Task A_cancelled_restart_never_reaches_logind()
-    {
-        var harness = NewHarness();
-        await harness.Presenter.InitializeAsync();
-
-        harness.View.Invoke(GreeterCommandIds.Reboot);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        harness.View.Invoke(GreeterCommandIds.Cancel);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is null);
-
-        Assert.Equal(0, harness.Power.Reboots);
-        Assert.Equal(0, harness.Power.PowerOffs);
-    }
-
-    [Fact]
     public async Task A_refused_power_action_is_named_in_the_banner()
     {
         var harness = NewHarness();
@@ -486,8 +478,6 @@ public sealed class GreeterPresenterTests
 
         await harness.Presenter.InitializeAsync();
         harness.View.Invoke(GreeterCommandIds.PowerOff);
-        await WaitUntilAsync(() => harness.View.Last.Confirmation is not null);
-        harness.View.Invoke(GreeterCommandIds.Confirm);
         await WaitUntilAsync(() => harness.View.Last.Banner is not null);
 
         Assert.Equal("The machine refused the request.", harness.View.Last.Banner);
@@ -525,10 +515,371 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task The_status_reads_quick_controls_and_network()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(75, 64));
+        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi"));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls, Network = network }.Build();
+
+        await harness.Presenter.InitializeAsync();
+
+        Assert.Equal(75, harness.View.Last.BrightnessPercent);
+        Assert.Equal(64, harness.View.Last.AudioPercent);
+        Assert.True(harness.View.Last.ShowNetwork);
+        Assert.True(harness.View.Last.NetworkIsWireless);
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
+    }
+
+    [Fact]
+    public async Task Brightness_and_audio_changes_go_through_the_control_service()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(80);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 80);
+        harness.View.ChangeAudio(25);
+        await WaitUntilAsync(() => harness.View.Last.AudioPercent == 25);
+
+        Assert.Equal([80], controls.BrightnessSets);
+        Assert.Equal([25], controls.AudioSets);
+        Assert.Equal(80, harness.View.Last.BrightnessPercent);
+        Assert.Equal(25, harness.View.Last.AudioPercent);
+    }
+
+    [Fact]
+    public async Task Quick_control_events_before_the_initial_load_are_ignored()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+
+        harness.View.ChangeBrightness(90);
+        harness.View.ChangeAudio(10);
+        await Task.Delay(50);
+
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+
+        await harness.Presenter.InitializeAsync();
+        harness.View.ChangeBrightness(90);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 90);
+        Assert.Equal([90], controls.BrightnessSets);
+    }
+
+    [Fact]
+    public async Task Rapid_slider_changes_coalesce_to_one_in_flight_request()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(0, 0)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(1);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        for (var value = 2; value <= 50; value++)
+        {
+            harness.View.ChangeBrightness(value);
+        }
+
+        Assert.Equal(1, controls.InFlight);
+        Assert.Equal(1, controls.MaxInFlight);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 50);
+
+        Assert.Equal(1, controls.MaxInFlight);
+        Assert.True(controls.BrightnessSets.Count <= 2, $"the drag sent {controls.BrightnessSets.Count} requests");
+        Assert.Equal(50, controls.BrightnessSets[^1]);
+    }
+
+    [Fact]
+    public async Task Brightness_requests_below_five_percent_are_clamped()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(0);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 5);
+
+        Assert.Equal([5], controls.BrightnessSets);
+        harness.View.ChangeAudio(0);
+        await WaitUntilAsync(() => harness.View.Last.AudioPercent == 0);
+        Assert.Equal([0], controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task Interleaved_brightness_and_audio_changes_keep_the_latest_of_each()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+        harness.View.ChangeAudio(50);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 40 && harness.View.Last.AudioPercent == 50);
+
+        Assert.Equal(1, controls.MaxInFlight);
+        Assert.Equal([20, 40], controls.BrightnessSets);
+        Assert.Equal([50], controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task Deactivation_cancels_pending_control_work_without_a_banner()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10)) { Hold = hold };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+
+        await harness.Presenter.DeactivateAsync();
+        controls.Hold = null;
+        await harness.Presenter.ActivateAsync();
+        harness.View.ChangeBrightness(60);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 60);
+
+        Assert.Null(harness.View.Last.Banner);
+        Assert.Equal([60], controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_control_exception_clears_pending_values_and_the_next_change_works()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controls = new FakeQuickControl(new QuickStatus(10, 10))
+        {
+            Hold = hold,
+            Throw = new InvalidOperationException("boom"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.ChangeBrightness(20);
+        await WaitUntilAsync(() => controls.InFlight == 1);
+        harness.View.ChangeAudio(30);
+        harness.View.ChangeBrightness(40);
+        hold.SetResult();
+        await WaitUntilAsync(() => harness.Reports.Count == 1);
+
+        controls.Throw = null;
+        controls.Hold = null;
+        harness.View.ChangeBrightness(60);
+        await WaitUntilAsync(() => harness.View.Last.BrightnessPercent == 60);
+
+        Assert.Equal([60], controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_network_change_event_refreshes_the_glyph_immediately()
+    {
+        var network = new FakeNetworkStatusReader(NetworkStatus.None);
+        var events = new FakeNetworkChangeSource();
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Network = network,
+            NetworkEvents = events,
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => events.Waits >= 1);
+        Assert.False(harness.View.Last.ShowNetwork);
+
+        network.Status = new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi");
+        events.Trigger();
+        await WaitUntilAsync(() => harness.View.Last.ShowNetwork);
+
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
+        Assert.True(network.Reads > 1);
+        await harness.Presenter.DeactivateAsync();
+    }
+
+    [Fact]
+    public async Task A_network_watch_failure_is_reported_then_retried()
+    {
+        var network = new FakeNetworkStatusReader(NetworkStatus.None);
+        var events = new FakeNetworkChangeSource();
+        events.FailOnce(new InvalidOperationException("system bus dropped"));
+        var harness = new HarnessBuilder([], slowFirstRead: false)
+        {
+            Network = network,
+            NetworkEvents = events,
+            NetworkRetryInterval = TimeSpan.FromSeconds(7),
+        }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => harness.Reports.OfType<InvalidOperationException>().Any());
+        await WaitUntilAsync(() => harness.Delay.Waiting >= 3);
+        Assert.Contains(TimeSpan.FromSeconds(7), harness.Delay.Intervals);
+
+        harness.Delay.Open();
+        await WaitUntilAsync(() => events.Waits >= 2);
+        Assert.Equal(2, events.Waits);
+
+        network.Status = new NetworkStatus(NetworkConnectionKind.Wireless, "wlo1", "CafeWiFi");
+        events.Trigger();
+        await WaitUntilAsync(() => harness.View.Last.ShowNetwork);
+        Assert.Equal("Wi-Fi · CafeWiFi", harness.View.Last.NetworkLine);
+        await harness.Presenter.DeactivateAsync();
+    }
+
+    [Fact]
+    public async Task Deactivating_settles_the_network_watch()
+    {
+        var events = new FakeNetworkChangeSource();
+        var harness = new HarnessBuilder([], slowFirstRead: false) { NetworkEvents = events }.Build();
+        await harness.Presenter.InitializeAsync();
+        await harness.Presenter.ActivateAsync();
+        await WaitUntilAsync(() => events.Waits >= 1);
+
+        await harness.Presenter.DeactivateAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Empty(harness.Reports);
+    }
+
+    [Fact]
+    public async Task User_and_session_selection_before_load_are_ignored()
+    {
+        var harness = NewHarness();
+
+        harness.View.ChooseUser("bob");
+        harness.View.ChooseSession("Sway");
+        await Task.Delay(50);
+
+        Assert.Empty(harness.View.Snapshots);
+    }
+
+    [Fact]
+    public async Task Each_status_refresh_reads_the_control_service_and_network_once()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(40, 30));
+        var network = new FakeNetworkStatusReader(new NetworkStatus(NetworkConnectionKind.Wired, "enp4s0"));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls, Network = network }.Build();
+
+        await harness.Presenter.InitializeAsync();
+        Assert.Equal(1, controls.Reads);
+        Assert.Equal(1, network.Reads);
+
+        await harness.Presenter.RefreshStatusAsync();
+        Assert.Equal(2, controls.Reads);
+        Assert.Equal(2, network.Reads);
+
+        await harness.Presenter.ResumeAsync();
+        Assert.Equal(3, controls.Reads);
+        Assert.Equal(3, network.Reads);
+    }
+
+    [Fact]
+    public async Task A_failed_control_read_hides_brightness_and_audio_without_a_banner()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(40, 30))
+        {
+            ReadFailure = new CoreError(ControlErrorCodes.Unavailable, "controls unavailable"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+
+        await harness.Presenter.InitializeAsync();
+
+        Assert.Null(harness.View.Last.BrightnessPercent);
+        Assert.Null(harness.View.Last.AudioPercent);
+        Assert.False(harness.View.Last.ShowBrightness);
+        Assert.False(harness.View.Last.ShowAudio);
+        Assert.Null(harness.View.Last.Banner);
+    }
+
+    [Fact]
+    public async Task Quick_control_changes_are_ignored_while_a_power_action_is_busy()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 50));
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        harness.Power.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.Presenter.InitializeAsync();
+        harness.View.Invoke(GreeterCommandIds.PowerOff);
+        await WaitUntilAsync(() => harness.Power.PowerOffs == 1);
+
+        harness.View.ChangeBrightness(90);
+        harness.View.ChangeAudio(90);
+
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+        harness.Power.Hold.SetResult();
+        await WaitUntilAsync(() => !harness.View.Busy);
+        Assert.Empty(controls.BrightnessSets);
+        Assert.Empty(controls.AudioSets);
+    }
+
+    [Fact]
+    public async Task A_failed_audio_control_keeps_the_typed_password()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30))
+        {
+            Failure = new CoreError(ControlErrorCodes.Failed, "audio refused"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "typed";
+        var clears = harness.View.ClearCount;
+        var focuses = harness.View.FocusCount;
+
+        harness.View.ChangeAudio(20);
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("audio refused", harness.View.Last.Banner);
+        Assert.Equal("typed", harness.View.Password);
+        Assert.Equal(clears, harness.View.ClearCount);
+        Assert.Equal(focuses, harness.View.FocusCount);
+    }
+
+    [Fact]
+    public async Task A_failed_quick_control_shows_the_banner()
+    {
+        var controls = new FakeQuickControl(new QuickStatus(50, 30))
+        {
+            Failure = new CoreError(ControlErrorCodes.Failed, "brightness refused"),
+        };
+        var harness = new HarnessBuilder([], slowFirstRead: false) { Controls = controls }.Build();
+        await harness.Presenter.InitializeAsync();
+        harness.View.Password = "typed-password";
+        var clears = harness.View.ClearCount;
+        var focuses = harness.View.FocusCount;
+
+        harness.View.ChangeBrightness(10);
+        await WaitUntilAsync(() => harness.View.Last.Banner is not null);
+
+        Assert.Equal("brightness refused", harness.View.Last.Banner);
+        Assert.Equal("typed-password", harness.View.Password);
+        Assert.Equal(clears, harness.View.ClearCount);
+        Assert.Equal(focuses, harness.View.FocusCount);
+    }
+
+    [Theory]
+    [InlineData(BatteryState.Charging, 55, "Battery 55 % · charging")]
+    [InlineData(BatteryState.Full, 100, "Battery 100 % · charging")]
+    [InlineData(BatteryState.PendingCharge, 80, "Battery 80 % · charging")]
+    [InlineData(BatteryState.Discharging, 42, "Battery 42 % · discharging")]
+    [InlineData(BatteryState.PendingDischarge, 41, "Battery 41 % · discharging")]
+    [InlineData(BatteryState.Empty, 0, "Battery 0 % · empty")]
+    [InlineData(BatteryState.Unknown, 50, null)]
+    public void The_battery_line_names_the_state(BatteryState state, double percentage, string? expected)
+    {
+        Assert.Equal(expected, GreeterPresenter.DescribeBattery(new BatteryStatus(state, percentage)));
+    }
+
+    [Fact]
     public void A_status_without_any_reading_is_not_a_line()
     {
-        Assert.Null(GreeterPresenter.DescribeStatus(SystemStatus.Empty));
         Assert.Null(GreeterPresenter.DescribeBattery(null));
+        Assert.Equal("Battery 80 % · charging", GreeterPresenter.DescribeBattery(new BatteryStatus(BatteryState.PendingCharge, 80)));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -560,6 +911,16 @@ public sealed class GreeterPresenterTests
         private readonly CoreError? _connectError;
         private readonly BatteryStatus? _battery;
         private readonly bool _hasBattery;
+
+        internal IQuickControl Controls { get; set; } = UnavailableQuickControl.Instance;
+
+        internal INetworkStatusReader Network { get; set; } = NoNetworkStatusReader.Instance;
+
+        internal INetworkChangeSource NetworkEvents { get; set; } = NoNetworkChangeSource.Instance;
+
+        internal TimeSpan NetworkRetryInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+        internal List<Exception> Reports { get; } = [];
 
         internal HarnessBuilder(string[] replies, bool slowFirstRead)
         {
@@ -615,14 +976,19 @@ public sealed class GreeterPresenterTests
                         16L * 1024 * 1024 * 1024,
                         null)),
                     new FakeBatteryReader(battery)),
+                Controls = Controls,
+                Network = Network,
+                NetworkEvents = NetworkEvents,
+                NetworkRetryInterval = NetworkRetryInterval,
                 LastSessions = lastSessions,
                 Power = power,
                 Branding = new BrandingLoader("/srv/absent/branding.json"),
                 Time = new FixedTimeProvider(Noon),
                 Delay = delay.WaitAsync,
+                Report = Reports.Add,
             };
 
-            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions);
+            return new Harness(new GreeterPresenter(view, options), view, channel, lastSessions, delay, power, users, sessions, Reports);
         }
     }
 
@@ -634,7 +1000,8 @@ public sealed class GreeterPresenterTests
         GatedDelay Delay,
         FakePowerService Power,
         FakeUserDirectory Users,
-        FakeSessionDirectory Sessions);
+        FakeSessionDirectory Sessions,
+        List<Exception> Reports);
 
     private sealed class RecordingChannel : IGreetdChannel
     {

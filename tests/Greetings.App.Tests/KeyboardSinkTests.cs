@@ -130,7 +130,7 @@ public sealed class KeyboardSinkTests
     }
 
     [Fact]
-    public async Task Escape_clears_the_field_and_cancels_a_confirmation()
+    public async Task Escape_clears_the_field()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -142,40 +142,6 @@ public sealed class KeyboardSinkTests
                 view.Type("typed");
                 view.Navigate(GreeterKey.Escape);
                 Assert.Equal(string.Empty, view.Password);
-
-                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
-                var commands = new List<string>();
-                view.CommandInvoked += commands.Add;
-                view.Navigate(GreeterKey.Escape);
-                Assert.Equal([GreeterCommandIds.Cancel], commands);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [Fact]
-    public async Task Enter_cancels_when_a_confirmation_is_shown()
-    {
-        await HeadlessTestSession.RunAsync(() =>
-        {
-            var view = new GreeterView();
-            var window = new Window { Content = view, Width = 1280, Height = 800 };
-            window.Show();
-            try
-            {
-                var submitted = 0;
-                view.PasswordSubmitted += () => submitted += 1;
-                var commands = new List<string>();
-                view.CommandInvoked += commands.Add;
-
-                view.Render(GreeterSnapshot.Empty with { Confirmation = "Restart the machine?" });
-                view.Submit();
-
-                Assert.Equal(0, submitted);
-                Assert.Equal([GreeterCommandIds.Cancel], commands);
             }
             finally
             {
@@ -276,6 +242,234 @@ public sealed class KeyboardSinkTests
         });
     }
 
+    [Fact]
+    public async Task Tab_cycles_through_the_interactive_controls()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice"), new GreeterUserItem("bob", "Bob")],
+                    SelectedUser = "alice",
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                    ],
+                    SelectedSession = "Sway",
+                });
+                window.Measure(new Avalonia.Size(1280, 800));
+                window.Arrange(new Avalonia.Rect(0, 0, 1280, 800));
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                view.FocusPassword();
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+
+                view.Navigate(GreeterKey.BackTab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_skips_the_rail_and_session_chip_when_they_are_hidden()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                view.FocusPassword();
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_opens_the_session_popover_and_arrows_browse_within_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var snapshot = new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                    ],
+                    SelectedSession = "Sway",
+                };
+                var selected = new List<string>();
+                view.SessionSelected += name =>
+                {
+                    selected.Add(name);
+                    view.Render(snapshot with { SelectedSession = name });
+                };
+                view.Render(snapshot);
+                view.FocusPassword();
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Submit();
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.Navigate(GreeterKey.Down);
+                Assert.Equal(["GNOME"], selected);
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.Submit();
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Enter_opens_the_power_popover_and_escape_closes_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var view = new GreeterView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+                view.Render(new GreeterSnapshot
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                    Sessions = [new GreeterSessionItem("Sway", "Wayland")],
+                    SelectedSession = "Sway",
+                });
+                view.FocusPassword();
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                view.Submit();
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsFocused);
+                Assert.False(view.FindControl<Button>("PowerOffButton")!.IsFocused);
+
+                view.Submit();
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.Empty(commands);
+
+                view.Submit();
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                view.Navigate(GreeterKey.Up);
+                Assert.True(view.FindControl<Button>("PowerOffButton")!.IsFocused);
+                view.Navigate(GreeterKey.Up);
+                Assert.True(view.FindControl<Button>("RestartButton")!.IsFocused);
+                view.Navigate(GreeterKey.Down);
+                Assert.True(view.FindControl<Button>("PowerOffButton")!.IsFocused);
+
+                view.Navigate(GreeterKey.Escape);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+                Assert.Empty(commands);
+
+                view.Navigate(GreeterKey.Tab);
+                view.Submit();
+                view.Navigate(GreeterKey.Down);
+                view.Navigate(GreeterKey.Down);
+                view.Submit();
+
+                Assert.Equal([GreeterCommandIds.PowerOff], commands);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void The_xkb_keymap_maps_tab_shift_tab_and_escape_to_navigation()
+    {
+        var navigations = new List<GreeterKey>();
+        var backend = new KeyboardBackend([], () => new NavigationKeyboard(navigations), action => action());
+        Assert.True(backend.InitializeKeymap());
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 0), 0);
+        Assert.Equal([GreeterKey.Tab], navigations);
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 42, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 15, 0), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 42, 0), 0);
+        Assert.Equal([GreeterKey.Tab, GreeterKey.BackTab], navigations);
+
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 1, 1), 0);
+        backend.Dispatch(Event(KeyboardBackend.EventKey, 1, 0), 0);
+        Assert.Equal([GreeterKey.Tab, GreeterKey.BackTab, GreeterKey.Escape], navigations);
+    }
+
+    [Fact]
+    public void Navigation_symbols_map_to_their_keys()
+    {
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFF09, out var tab));
+        Assert.Equal(GreeterKey.Tab, tab);
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFE20, out var backTab));
+        Assert.Equal(GreeterKey.BackTab, backTab);
+        Assert.True(KeyboardBackend.TryMapNavigation(0xFF52, out var up));
+        Assert.Equal(GreeterKey.Up, up);
+        Assert.False(KeyboardBackend.TryMapNavigation(0x61, out _));
+    }
+
     private static byte[] Event(ushort type, ushort code, int value)
     {
         var buffer = new byte[24];
@@ -283,6 +477,27 @@ public sealed class KeyboardSinkTests
         BitConverter.TryWriteBytes(buffer.AsSpan(18, 2), code);
         BitConverter.TryWriteBytes(buffer.AsSpan(20, 4), value);
         return buffer;
+    }
+
+    private sealed class NavigationKeyboard(List<GreeterKey> navigations) : IGreeterKeyboard
+    {
+        public void Type(string text)
+        {
+        }
+
+        public void Backspace()
+        {
+        }
+
+        public void Submit()
+        {
+        }
+
+        public void Navigate(GreeterKey key) => navigations.Add(key);
+
+        public void SetCapsLock(bool enabled)
+        {
+        }
     }
 
     private sealed class RecordingKeyboard(Action onBackspace) : IGreeterKeyboard

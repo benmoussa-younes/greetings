@@ -75,7 +75,7 @@ function sources(base: path) -> list<string> {
         problems.append("packaging/debian/control: Version '{control_version}' != changelog '{upstream}'")
     }
     let control_depends = field(control, "Depends:")
-    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0"] {
+    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0", "libasound2t64"] {
         if not control_depends.contains(dependency) {
             problems.append("packaging/debian/control: Depends does not name {dependency}")
         }
@@ -87,7 +87,7 @@ function sources(base: path) -> list<string> {
             built_depends = line.split("Depends:")[1].trim_whitespace()
         }
     }
-    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0"] {
+    for dependency in ["libpam0g", "libdrm2", "libinput10", "libfontconfig1", "libglib2.0-0t64", "libxkbcommon0", "libasound2t64"] {
         if not built_depends.contains(dependency) {
             problems.append("packaging/build-deb.scs: Depends does not name {dependency}")
         }
@@ -143,6 +143,7 @@ function sources(base: path) -> list<string> {
         "DevicePolicy=closed",
         "DeviceAllow=char-drm rw",
         "DeviceAllow=char-input rw",
+        "DeviceAllow=char-alsa rw",
         "DeviceAllow=/dev/tty1 rw",
         "IPAddressDeny=any",
         "Alias=display-manager.service",

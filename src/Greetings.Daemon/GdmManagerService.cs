@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.Versioning;
+using Core.Results;
 using Tmds.DBus.Protocol;
 
 namespace Greetings.Daemon;
@@ -13,6 +14,14 @@ internal sealed class GdmManagerService : IDisposable
 
     internal const string ManagerPath = "/org/gnome/DisplayManager/Manager";
 
+    internal const string LocalDisplayFactoryPath = "/org/gnome/DisplayManager/LocalDisplayFactory";
+
+    internal const string LocalDisplayFactoryInterface = "org.gnome.DisplayManager.LocalDisplayFactory";
+
+    internal const string TransientDisplayPath = "/org/gnome/DisplayManager/LocalDisplayFactory/TransientDisplay/1";
+
+    internal const string TransientUnsupportedError = "org.gnome.DisplayManager.Error.NotSupported";
+
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
     private readonly DBusConnection _connection;
@@ -22,7 +31,7 @@ internal sealed class GdmManagerService : IDisposable
         _connection = connection;
     }
 
-    internal static GdmManagerService? TryStart(string address, Func<string?> sessionUser)
+    internal static GdmManagerService? TryStart(string address, Func<string?> sessionUser, Func<string, bool>? logout = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(address);
         ArgumentNullException.ThrowIfNull(sessionUser);
@@ -48,6 +57,7 @@ internal sealed class GdmManagerService : IDisposable
             }
 
             connection.AddMethodHandler(new ManagerHandler(address, sessionUser));
+            connection.AddMethodHandler(new LocalDisplayFactoryHandler(sessionUser, logout));
             return new GdmManagerService(connection);
         }
         catch (Exception exception)
@@ -63,7 +73,78 @@ internal sealed class GdmManagerService : IDisposable
         requestedUser == sessionUser &&
         callerUid == targetUid;
 
+    internal static bool AllowsTransientDisplay(string? sessionUser, uint? callerUid, uint targetUid) =>
+        sessionUser is null || callerUid == targetUid;
+
+    internal static Result<string> CreateTransientDisplay(string? sessionUser, Func<string, bool>? logout = null)
+    {
+        if (sessionUser is null)
+        {
+            return Result<string>.Success(TransientDisplayPath);
+        }
+
+        if (logout is not null && logout(sessionUser))
+        {
+            return Result<string>.Success(TransientDisplayPath);
+        }
+
+        return Result<string>.Failure(new CoreError(
+            TransientUnsupportedError,
+            "Switching users from a running session could not log the session out."));
+    }
+
     public void Dispose() => _connection.Dispose();
+
+    private sealed class LocalDisplayFactoryHandler(Func<string?> sessionUser, Func<string, bool>? logout) : IPathMethodHandler
+    {
+        public string Path => LocalDisplayFactoryPath;
+
+        public bool HandlesChildPaths => false;
+
+        public async ValueTask HandleMethodAsync(MethodContext context)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+
+            if (context.Request.InterfaceAsString != LocalDisplayFactoryInterface ||
+                context.Request.MemberAsString != "CreateTransientDisplay")
+            {
+                context.ReplyUnknownMethodError();
+                return;
+            }
+
+            var user = sessionUser();
+            if (user is not null)
+            {
+                var lookup = Account.Lookup(user);
+                var sender = context.Request.SenderAsString;
+                uint? uid = null;
+                if (!lookup.TryGetError(out _) && !string.IsNullOrEmpty(sender))
+                {
+                    uid = await UnixUserAsync(context.Connection, sender).ConfigureAwait(false);
+                }
+
+                var target = lookup.TryGetError(out _) ? (uint?)null : lookup.Value.UserId;
+                if (target is null || !AllowsTransientDisplay(user, uid, target.Value))
+                {
+                    context.ReplyError("org.freedesktop.DBus.Error.AccessDenied", "no session for this account");
+                    return;
+                }
+
+                Console.Error.WriteLine($"greetingsd: switch user requested; logging out {user}.");
+            }
+
+            var created = CreateTransientDisplay(user, logout);
+            if (created.TryGetError(out var error))
+            {
+                context.ReplyError(error.Code, error.Message);
+                return;
+            }
+
+            var writer = context.CreateReplyWriter("o");
+            writer.WriteObjectPath(created.Value);
+            context.Reply(writer.CreateMessage());
+        }
+    }
 
     private sealed class ManagerHandler(string address, Func<string?> sessionUser) : IPathMethodHandler
     {
@@ -164,23 +245,23 @@ internal sealed class GdmManagerService : IDisposable
             var uid = await UnixUserAsync(context.Connection, sender).ConfigureAwait(false);
             return GdmManagerService.Allows(sessionUser(), user, uid, account.Value.UserId);
         }
+    }
 
-        private static async Task<uint?> UnixUserAsync(DBusConnection connection, string sender)
+    private static async Task<uint?> UnixUserAsync(DBusConnection connection, string sender)
+    {
+        try
         {
-            try
-            {
-                var writer = connection.GetMessageWriter();
-                writer.WriteMethodCallHeader("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixUser", "s", MessageFlags.None);
-                writer.WriteString(sender);
-                return await connection.CallMethodAsync(
-                    writer.CreateMessage(),
-                    static (message, _) => message.GetBodyReader().ReadUInt32(),
-                    null).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is DBusExceptionBase or IOException or ObjectDisposedException or InvalidOperationException)
-            {
-                return null;
-            }
+            var writer = connection.GetMessageWriter();
+            writer.WriteMethodCallHeader("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixUser", "s", MessageFlags.None);
+            writer.WriteString(sender);
+            return await connection.CallMethodAsync(
+                writer.CreateMessage(),
+                static (message, _) => message.GetBodyReader().ReadUInt32(),
+                null).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is DBusExceptionBase or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            return null;
         }
     }
 }

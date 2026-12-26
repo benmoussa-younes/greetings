@@ -17,4 +17,55 @@ public sealed class GdmManagerServiceTests
         Assert.False(GdmManagerService.Allows(null, "tester", 1000, 1000));
         Assert.False(GdmManagerService.Allows("tester", "", 1000, 1000));
     }
+
+    [Fact]
+    public void Only_the_running_session_user_may_request_a_switch_user_logout()
+    {
+        Assert.True(GdmManagerService.AllowsTransientDisplay("tester", 1000, 1000));
+        Assert.False(GdmManagerService.AllowsTransientDisplay("tester", 1001, 1000));
+        Assert.False(GdmManagerService.AllowsTransientDisplay("tester", null, 1000));
+        Assert.True(GdmManagerService.AllowsTransientDisplay(null, 1001, 1000));
+    }
+
+    [Fact]
+    public void A_transient_display_without_a_running_session_is_created_without_logout()
+    {
+        var requested = false;
+        var idle = GdmManagerService.CreateTransientDisplay(null, _ =>
+        {
+            requested = true;
+            return true;
+        });
+
+        Assert.True(idle.IsSuccess);
+        Assert.Equal(GdmManagerService.TransientDisplayPath, idle.Value);
+        Assert.False(requested);
+    }
+
+    [Fact]
+    public void A_switch_user_from_a_running_session_requests_logout_and_returns_the_display()
+    {
+        string? loggedOut = null;
+        var running = GdmManagerService.CreateTransientDisplay("tester", user =>
+        {
+            loggedOut = user;
+            return true;
+        });
+
+        Assert.True(running.IsSuccess);
+        Assert.Equal(GdmManagerService.TransientDisplayPath, running.Value);
+        Assert.Equal("tester", loggedOut);
+    }
+
+    [Fact]
+    public void A_switch_user_whose_logout_cannot_start_reports_the_error()
+    {
+        var running = GdmManagerService.CreateTransientDisplay("tester", _ => false);
+        Assert.True(running.IsFailure);
+        Assert.True(running.TryGetError(out var error));
+        Assert.Equal(GdmManagerService.TransientUnsupportedError, error.Code);
+
+        var missing = GdmManagerService.CreateTransientDisplay("tester");
+        Assert.True(missing.IsFailure);
+    }
 }

@@ -9,6 +9,8 @@ public enum GreeterKey
     Down,
     Left,
     Right,
+    Tab,
+    BackTab,
     Escape,
 }
 

@@ -9,6 +9,7 @@ using Core.Platform.Linux;
 using Core.UI.Hosting;
 using Greetings.App.Input;
 using Greetings.Core.Adapters;
+using Greetings.Core.Control;
 using Greetings.Core.Greetd;
 using System.Net.Sockets;
 using System.Text;
@@ -180,6 +181,7 @@ internal static class Program
         }
 
         Environment.SetEnvironmentVariable(GreetdEndpoints.SocketVariable, GreetdEndpoints.ProtocolSocketFor(socketPath));
+        Environment.SetEnvironmentVariable(ControlEndpoints.SocketVariable, ControlEndpoints.SocketForDevice(socketPath));
         var grant = decoded.Value;
         if (grant.Card >= descriptors.Length)
         {

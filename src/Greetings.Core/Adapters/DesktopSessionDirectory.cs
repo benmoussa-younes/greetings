@@ -31,16 +31,17 @@ public sealed class DesktopSessionDirectory : ISessionDirectory
     {
         var sessions = new List<GreeterSession>();
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var aliases = new Dictionary<string, int>(StringComparer.Ordinal);
         var readable = false;
 
         foreach (var directory in _waylandDirectories)
         {
-            readable |= TryRead(directory, GreeterSessionKind.Wayland, sessions, names);
+            readable |= TryRead(directory, GreeterSessionKind.Wayland, sessions, names, aliases);
         }
 
         foreach (var directory in _x11Directories)
         {
-            readable |= TryRead(directory, GreeterSessionKind.X11, sessions, names);
+            readable |= TryRead(directory, GreeterSessionKind.X11, sessions, names, aliases);
         }
 
         if (!readable)
@@ -63,7 +64,8 @@ public sealed class DesktopSessionDirectory : ISessionDirectory
         string directory,
         GreeterSessionKind kind,
         List<GreeterSession> sessions,
-        HashSet<string> names)
+        HashSet<string> names,
+        Dictionary<string, int> aliases)
     {
         if (!Directory.Exists(directory))
         {
@@ -95,13 +97,47 @@ public sealed class DesktopSessionDirectory : ISessionDirectory
                 continue;
             }
 
-            if (names.Add(entry.Value.Name))
+            if (names.Contains(entry.Value.Name))
             {
-                sessions.Add(new GreeterSession(entry.Value.Name, entry.Value.Command, kind, file, entry.Value.DesktopNames));
+                continue;
             }
+
+            var alias = AliasKey(kind, entry.Value.Command, entry.Value.DesktopNames);
+            if (aliases.TryGetValue(alias, out var existingIndex))
+            {
+                var existing = sessions[existingIndex];
+                if (PreferNewName(entry.Value.Name, existing.Name))
+                {
+                    names.Remove(existing.Name);
+                    names.Add(entry.Value.Name);
+                    sessions[existingIndex] = new GreeterSession(entry.Value.Name, entry.Value.Command, kind, file, entry.Value.DesktopNames);
+                }
+
+                continue;
+            }
+
+            names.Add(entry.Value.Name);
+            aliases[alias] = sessions.Count;
+            sessions.Add(new GreeterSession(entry.Value.Name, entry.Value.Command, kind, file, entry.Value.DesktopNames));
         }
 
         return true;
+    }
+
+    private static bool PreferNewName(string candidate, string current) =>
+        candidate.Length < current.Length
+        || (candidate.Length == current.Length && string.CompareOrdinal(candidate, current) < 0);
+
+    private static string AliasKey(GreeterSessionKind kind, IReadOnlyList<string> command, string desktopNames)
+    {
+        var builder = new System.Text.StringBuilder();
+        builder.Append((int)kind).Append('\0').Append(desktopNames);
+        foreach (var argument in command)
+        {
+            builder.Append('\0').Append(argument);
+        }
+
+        return builder.ToString();
     }
 
     private string? ReadText(string file)

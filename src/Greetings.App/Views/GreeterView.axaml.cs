@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Core.Results;
 using Greetings.App.Input;
 using Greetings.Core.Branding;
+using Greetings.Core.Models;
 
 namespace Greetings.App.Views;
 
@@ -18,20 +22,36 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 {
     private bool _rendering;
 
+    private bool _sessionBrowse;
+
     public GreeterView()
     {
         InitializeComponent();
         DataContext = GreeterSnapshot.Empty;
         PasswordBox.KeyDown += OnPasswordKeyDown;
+        PasswordBox.PointerPressed += OnPasswordPressed;
         SignInButton.Click += OnSignInClick;
+        PowerButton.Click += OnPowerClick;
+        BrightnessButton.Click += OnBrightnessClick;
+        AudioButton.Click += OnAudioClick;
+        BatteryButton.PointerEntered += OnBatteryEntered;
+        BatteryButton.PointerExited += OnBatteryExited;
+        NetworkButton.PointerEntered += OnNetworkEntered;
+        NetworkButton.PointerExited += OnNetworkExited;
+        BrightnessButton.PointerEntered += OnBrightnessEntered;
+        BrightnessButton.PointerExited += OnBrightnessExited;
+        AudioButton.PointerEntered += OnAudioEntered;
+        AudioButton.PointerExited += OnAudioExited;
+        BrightnessSlider.ValueChanged += OnBrightnessSliderChanged;
+        AudioSlider.ValueChanged += OnAudioSliderChanged;
         RestartButton.Click += OnRestartClick;
         PowerOffButton.Click += OnPowerOffClick;
-        ConfirmButton.Click += OnConfirmClick;
-        CancelButton.Click += OnCancelClick;
         UserList.SelectionChanged += OnUserSelectionChanged;
         SessionList.SelectionChanged += OnSessionSelectionChanged;
+        SessionButton.Click += OnSessionClick;
         CardBorder.PointerPressed += OnCardPressed;
         RevealButton.Click += OnRevealClick;
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
     }
 
     public string Password => PasswordBox.Text ?? string.Empty;
@@ -45,6 +65,10 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     public event Action<string>? SessionSelected;
 
     public event Action<string>? CommandInvoked;
+
+    public event Action<int>? BrightnessChanged;
+
+    public event Action<int>? AudioChanged;
 
     public void ApplyBranding(BrandingConfig branding, Bitmap logo, Bitmap? badge = null)
     {
@@ -66,7 +90,6 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var hadConfirmation = (DataContext as GreeterSnapshot)?.HasConfirmation == true;
         _rendering = true;
         try
         {
@@ -79,9 +102,44 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             _rendering = false;
         }
 
-        if (!hadConfirmation && snapshot.HasConfirmation)
+        if (!snapshot.ShowSessionChoice)
         {
-            CancelButton.Focus();
+            SessionPopover.IsVisible = false;
+        }
+
+        if (!snapshot.ShowBrightness)
+        {
+            BrightnessPopover.IsVisible = false;
+        }
+
+        if (!snapshot.ShowAudio)
+        {
+            AudioPopover.IsVisible = false;
+        }
+
+        if (!snapshot.HasBattery)
+        {
+            BatteryReadout.IsVisible = false;
+        }
+
+        if (!snapshot.ShowNetwork)
+        {
+            NetworkReadout.IsVisible = false;
+        }
+
+        if (!snapshot.ShowBrightness)
+        {
+            BrightnessReadout.IsVisible = false;
+        }
+
+        if (!snapshot.ShowAudio)
+        {
+            AudioReadout.IsVisible = false;
+        }
+
+        if (snapshot.Busy)
+        {
+            ClosePopovers();
         }
     }
 
@@ -109,11 +167,52 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     internal void SetHover(string? name)
     {
-        foreach (var button in new[] { SignInButton, RestartButton, PowerOffButton, ConfirmButton, CancelButton })
+        var snapshot = DataContext as GreeterSnapshot;
+        foreach (var button in new[] { SignInButton, PowerButton, BrightnessButton, AudioButton, NetworkButton, BatteryButton, RestartButton, PowerOffButton, SessionButton })
         {
-            button.Classes.Set("hover", button.Name == name);
+            var hovered = button.Name == name && button.IsEffectivelyVisible;
+            button.Classes.Set("hover", hovered);
+            if (ReferenceEquals(button, BatteryButton))
+            {
+                BatteryReadout.IsVisible = hovered && snapshot?.HasBattery == true;
+            }
+
+            if (ReferenceEquals(button, NetworkButton))
+            {
+                NetworkReadout.IsVisible = hovered && snapshot?.ShowNetwork == true;
+            }
+
+            if (ReferenceEquals(button, BrightnessButton))
+            {
+                BrightnessReadout.IsVisible = hovered && snapshot?.ShowBrightness == true;
+            }
+
+            if (ReferenceEquals(button, AudioButton))
+            {
+                AudioReadout.IsVisible = hovered && snapshot?.ShowAudio == true;
+            }
         }
     }
+
+    private void OnBatteryEntered(object? sender, PointerEventArgs e) =>
+        BatteryReadout.IsVisible = (DataContext as GreeterSnapshot)?.HasBattery == true;
+
+    private void OnBatteryExited(object? sender, PointerEventArgs e) => BatteryReadout.IsVisible = false;
+
+    private void OnNetworkEntered(object? sender, PointerEventArgs e) =>
+        NetworkReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowNetwork == true;
+
+    private void OnNetworkExited(object? sender, PointerEventArgs e) => NetworkReadout.IsVisible = false;
+
+    private void OnBrightnessEntered(object? sender, PointerEventArgs e) =>
+        BrightnessReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowBrightness == true;
+
+    private void OnBrightnessExited(object? sender, PointerEventArgs e) => BrightnessReadout.IsVisible = false;
+
+    private void OnAudioEntered(object? sender, PointerEventArgs e) =>
+        AudioReadout.IsVisible = (DataContext as GreeterSnapshot)?.ShowAudio == true;
+
+    private void OnAudioExited(object? sender, PointerEventArgs e) => AudioReadout.IsVisible = false;
 
     private DispatcherTimer CreateBusyTimer()
     {
@@ -155,6 +254,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     private void OnRevealClick(object? sender, RoutedEventArgs e)
     {
+        ClosePopovers();
         SetReveal(PasswordBox.PasswordChar != '\0');
         FocusPassword();
     }
@@ -200,6 +300,7 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     {
         HandoverReset?.Invoke();
         HandoverContent.Opacity = 1;
+        ClosePopovers();
         SetReveal(false);
     }
 
@@ -242,14 +343,72 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
     public void Submit()
     {
-        if ((DataContext as GreeterSnapshot)?.HasConfirmation == true)
+        if (SessionPopover.IsVisible)
         {
-            CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
+            ClosePopovers();
+            PasswordBox.Focus();
+            return;
         }
-        else
+
+        if (BrightnessPopover.IsVisible || AudioPopover.IsVisible)
         {
-            PasswordSubmitted?.Invoke();
+            ClosePopovers();
+            PasswordBox.Focus();
+            return;
         }
+
+        if (PowerPopover.IsVisible)
+        {
+            if (RestartButton.IsFocused)
+            {
+                ClosePopovers();
+                CommandInvoked?.Invoke(GreeterCommandIds.Reboot);
+            }
+            else if (PowerOffButton.IsFocused)
+            {
+                ClosePopovers();
+                CommandInvoked?.Invoke(GreeterCommandIds.PowerOff);
+            }
+            else
+            {
+                ClosePopovers();
+            }
+
+            return;
+        }
+
+        var snapshot = DataContext as GreeterSnapshot;
+        if (SessionButton.IsFocused && snapshot?.ShowSessionChoice == true)
+        {
+            OnSessionClick(SessionButton, new RoutedEventArgs());
+            return;
+        }
+
+        if (BrightnessButton.IsFocused && snapshot?.ShowBrightness == true)
+        {
+            OnBrightnessClick(BrightnessButton, new RoutedEventArgs());
+            return;
+        }
+
+        if (AudioButton.IsFocused && snapshot?.ShowAudio == true)
+        {
+            OnAudioClick(AudioButton, new RoutedEventArgs());
+            return;
+        }
+
+        if (PowerButton.IsFocused)
+        {
+            OnPowerClick(PowerButton, new RoutedEventArgs());
+            return;
+        }
+
+        if (SignInButton.IsFocused)
+        {
+            CommandInvoked?.Invoke(GreeterCommandIds.Authenticate);
+            return;
+        }
+
+        PasswordSubmitted?.Invoke();
     }
 
     public void Navigate(GreeterKey key)
@@ -257,6 +416,34 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         var snapshot = DataContext as GreeterSnapshot;
         switch (key)
         {
+            case GreeterKey.Tab:
+                CycleFocus(1);
+                break;
+            case GreeterKey.BackTab:
+                CycleFocus(-1);
+                break;
+            case GreeterKey.Left or GreeterKey.Right when BrightnessPopover.IsVisible:
+                AdjustLevel(brightness: true, key == GreeterKey.Left ? -5 : 5);
+                break;
+            case GreeterKey.Left or GreeterKey.Right when AudioPopover.IsVisible:
+                AdjustLevel(brightness: false, key == GreeterKey.Left ? -5 : 5);
+                break;
+            case GreeterKey.Up or GreeterKey.Down when BrightnessPopover.IsVisible || AudioPopover.IsVisible:
+                break;
+            case GreeterKey.Up or GreeterKey.Down when PowerPopover.IsVisible:
+                if (!RestartButton.IsFocused && !PowerOffButton.IsFocused)
+                {
+                    (key == GreeterKey.Down ? RestartButton : PowerOffButton).Focus();
+                }
+                else
+                {
+                    (RestartButton.IsFocused ? PowerOffButton : RestartButton).Focus();
+                }
+
+                break;
+            case GreeterKey.Up or GreeterKey.Down when SessionPopover.IsVisible && snapshot is not null && snapshot.ShowSessionChoice:
+                MoveSessionSelection(key == GreeterKey.Up ? -1 : 1);
+                break;
             case GreeterKey.Up or GreeterKey.Down when snapshot is not null && snapshot.Users.Count > 1:
                 var users = snapshot.Users;
                 var current = Array.FindIndex(users.ToArray(), user => user.Name == snapshot.SelectedUser);
@@ -282,9 +469,10 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
                 break;
             case GreeterKey.Escape:
-                if (snapshot?.HasConfirmation == true)
+                if (SessionPopover.IsVisible || PowerPopover.IsVisible || BrightnessPopover.IsVisible || AudioPopover.IsVisible)
                 {
-                    CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
+                    ClosePopovers();
+                    PasswordBox.Focus();
                 }
                 else
                 {
@@ -293,6 +481,114 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
 
                 break;
         }
+    }
+
+    private void CycleFocus(int step)
+    {
+        ClosePopovers();
+        var snapshot = DataContext as GreeterSnapshot;
+        var targets = new List<Control> { PasswordBox };
+        if (snapshot?.ShowUserRail == true)
+        {
+            targets.Add(UserList);
+        }
+
+        if (snapshot?.ShowSessionChoice == true)
+        {
+            targets.Add(SessionButton);
+        }
+
+        if (snapshot?.ShowBrightness == true)
+        {
+            targets.Add(BrightnessButton);
+        }
+
+        if (snapshot?.ShowAudio == true)
+        {
+            targets.Add(AudioButton);
+        }
+
+        targets.Add(PowerButton);
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        var index = -1;
+        for (var candidate = 0; candidate < targets.Count; candidate++)
+        {
+            if (Contains(targets[candidate], focused))
+            {
+                index = candidate;
+                break;
+            }
+        }
+
+        var next = index < 0 ? (step > 0 ? 0 : targets.Count - 1) : (index + step + targets.Count) % targets.Count;
+        targets[next].Focus();
+    }
+
+    private static bool Contains(Control target, IInputElement? focused)
+    {
+        if (ReferenceEquals(target, focused))
+        {
+            return true;
+        }
+
+        if (focused is not Visual visual)
+        {
+            return false;
+        }
+
+        for (var current = visual; current is not null; current = current.GetVisualParent())
+        {
+            if (ReferenceEquals(current, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void MoveSessionSelection(int step)
+    {
+        var snapshot = DataContext as GreeterSnapshot;
+        if (snapshot is null || snapshot.Sessions.Count == 0)
+        {
+            return;
+        }
+
+        var sessions = snapshot.Sessions;
+        var current = 0;
+        for (var index = 0; index < sessions.Count; index++)
+        {
+            if (sessions[index].Name == snapshot.SelectedSession)
+            {
+                current = index;
+                break;
+            }
+        }
+
+        var next = (current + step + sessions.Count) % sessions.Count;
+        if (next == current)
+        {
+            return;
+        }
+
+        _sessionBrowse = true;
+        try
+        {
+            SessionList.SelectedIndex = next;
+        }
+        finally
+        {
+            _sessionBrowse = false;
+        }
+    }
+
+    private void ClosePopovers()
+    {
+        SessionPopover.IsVisible = false;
+        PowerPopover.IsVisible = false;
+        BrightnessPopover.IsVisible = false;
+        AudioPopover.IsVisible = false;
     }
 
     private static SolidColorBrush Brush(BrandingColor color) =>
@@ -307,6 +603,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     private void SelectAccount(string? name)
     {
         var index = IndexOf<GreeterUserItem>(UserList, name, static user => user.Name);
+        if (index < 0 && UserList.ItemCount > 0)
+        {
+            index = 0;
+        }
+
         if (UserList.SelectedIndex != index)
         {
             UserList.SelectedIndex = index;
@@ -316,6 +617,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
     private void SelectSession(string? name)
     {
         var index = IndexOf<GreeterSessionItem>(SessionList, name, static session => session.Name);
+        if (index < 0 && SessionList.ItemCount > 0)
+        {
+            index = 0;
+        }
+
         if (SessionList.SelectedIndex != index)
         {
             SessionList.SelectedIndex = index;
@@ -342,6 +648,47 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         }
     }
 
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Tab:
+                Navigate((e.KeyModifiers & KeyModifiers.Shift) != 0 ? GreeterKey.BackTab : GreeterKey.Tab);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                Navigate(GreeterKey.Escape);
+                e.Handled = true;
+                break;
+            case Key.Enter when e.Source is not TextBox:
+                Submit();
+                e.Handled = true;
+                break;
+            case Key.Up:
+                Navigate(GreeterKey.Up);
+                e.Handled = true;
+                break;
+            case Key.Down:
+                Navigate(GreeterKey.Down);
+                e.Handled = true;
+                break;
+            case Key.Left:
+                Navigate(GreeterKey.Left);
+                e.Handled = true;
+                break;
+            case Key.Right:
+                Navigate(GreeterKey.Right);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    public void DismissPopovers()
+    {
+        ClosePopovers();
+        PasswordBox.Focus();
+    }
+
     private void OnPasswordKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
@@ -353,20 +700,119 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         Submit();
     }
 
-    private void OnSignInClick(object? sender, RoutedEventArgs e) =>
+    private void OnSignInClick(object? sender, RoutedEventArgs e)
+    {
+        ClosePopovers();
         CommandInvoked?.Invoke(GreeterCommandIds.Authenticate);
+    }
 
-    private void OnRestartClick(object? sender, RoutedEventArgs e) =>
+    private void OnPowerClick(object? sender, RoutedEventArgs e)
+    {
+        if (PowerPopover.IsVisible)
+        {
+            PowerPopover.IsVisible = false;
+            return;
+        }
+
+        ClosePopovers();
+        PowerPopover.IsVisible = true;
+    }
+
+    private void OnBrightnessClick(object? sender, RoutedEventArgs e)
+    {
+        if (BrightnessButton.IsEffectivelyVisible && !BrightnessPopover.IsVisible)
+        {
+            ClosePopovers();
+            BrightnessPopover.IsVisible = true;
+            return;
+        }
+
+        BrightnessPopover.IsVisible = false;
+    }
+
+    private void OnAudioClick(object? sender, RoutedEventArgs e)
+    {
+        if (AudioButton.IsEffectivelyVisible && !AudioPopover.IsVisible)
+        {
+            ClosePopovers();
+            AudioPopover.IsVisible = true;
+            return;
+        }
+
+        AudioPopover.IsVisible = false;
+    }
+
+    private void OnBrightnessSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_rendering)
+        {
+            return;
+        }
+
+        var percent = Math.Clamp((int)Math.Round(e.NewValue), QuickStatus.MinimumBrightnessPercent, 100);
+        if ((DataContext as GreeterSnapshot)?.BrightnessPercent == percent)
+        {
+            return;
+        }
+
+        BrightnessChanged?.Invoke(percent);
+    }
+
+    private void OnAudioSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_rendering)
+        {
+            return;
+        }
+
+        var percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        if ((DataContext as GreeterSnapshot)?.AudioPercent == percent)
+        {
+            return;
+        }
+
+        AudioChanged?.Invoke(percent);
+    }
+
+    private void AdjustLevel(bool brightness, int delta)
+    {
+        var snapshot = DataContext as GreeterSnapshot;
+        var current = brightness ? snapshot?.BrightnessPercent : snapshot?.AudioPercent;
+        if (current is null)
+        {
+            return;
+        }
+
+        var minimum = brightness ? QuickStatus.MinimumBrightnessPercent : 0;
+        var next = Math.Clamp(current.Value + delta, minimum, 100);
+        if (next == current)
+        {
+            return;
+        }
+
+        if (brightness)
+        {
+            BrightnessChanged?.Invoke(next);
+        }
+        else
+        {
+            AudioChanged?.Invoke(next);
+        }
+    }
+
+    private void OnRestartClick(object? sender, RoutedEventArgs e)
+    {
+        ClosePopovers();
         CommandInvoked?.Invoke(GreeterCommandIds.Reboot);
+    }
 
-    private void OnPowerOffClick(object? sender, RoutedEventArgs e) =>
+    private void OnPowerOffClick(object? sender, RoutedEventArgs e)
+    {
+        ClosePopovers();
         CommandInvoked?.Invoke(GreeterCommandIds.PowerOff);
+    }
 
-    private void OnConfirmClick(object? sender, RoutedEventArgs e) =>
-        CommandInvoked?.Invoke(GreeterCommandIds.Confirm);
-
-    private void OnCancelClick(object? sender, RoutedEventArgs e) =>
-        CommandInvoked?.Invoke(GreeterCommandIds.Cancel);
+    private void OnPasswordPressed(object? sender, PointerPressedEventArgs e) => DismissPopovers();
 
     private void OnUserSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -375,7 +821,45 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
             return;
         }
 
+        ClosePopovers();
         UserSelected?.Invoke(user.Name);
+    }
+
+    private void OnSessionClick(object? sender, RoutedEventArgs e)
+    {
+        if (SessionButton.IsEffectivelyVisible && !SessionPopover.IsVisible)
+        {
+            ClosePopovers();
+            SessionPopover.IsVisible = true;
+            PlaceSessionPopover();
+            return;
+        }
+
+        SessionPopover.IsVisible = false;
+    }
+
+    private void PlaceSessionPopover()
+    {
+        SessionPopover.Margin = new Thickness(0);
+        SessionPopover.InvalidateMeasure();
+        SessionPopover.UpdateLayout();
+        var top = SessionButton.TranslatePoint(new Point(0, 0), this);
+        var bottom = SessionButton.TranslatePoint(new Point(0, SessionButton.Bounds.Height), this);
+        if (top is null || bottom is null)
+        {
+            return;
+        }
+
+        var height = SessionPopover.Bounds.Height > 0
+            ? SessionPopover.Bounds.Height
+            : SessionPopover.DesiredSize.Height;
+        var y = bottom.Value.Y + 8;
+        if (y + height > Bounds.Height - 16)
+        {
+            y = Math.Max(16, top.Value.Y - height - 8);
+        }
+
+        SessionPopover.Margin = new Thickness(0, y, 0, 0);
     }
 
     private void OnSessionSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -383,6 +867,11 @@ public partial class GreeterView : UserControl, IGreeterView, Input.IGreeterKeyb
         if (_rendering || SessionList.SelectedItem is not GreeterSessionItem session)
         {
             return;
+        }
+
+        if (!_sessionBrowse)
+        {
+            SessionPopover.IsVisible = false;
         }
 
         SessionSelected?.Invoke(session.Name);

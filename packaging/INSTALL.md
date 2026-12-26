@@ -7,7 +7,7 @@ host. Nothing is installed on the build host.
 
 ```sh
 ./packaging/build-deb.scs
-scp artifacts/greetings_0.2.1-1_amd64.deb <user>@<test-host>:
+scp artifacts/greetings_0.3.0-1_amd64.deb <user>@<test-host>:
 ```
 
 `tools/scripts/binaries/deploy.scs --host <test-host>` does both and prints the
@@ -18,7 +18,7 @@ commands to run; it never installs anything itself.
 On the test host, as root, never during a live session:
 
 ```sh
-sudo apt-get install --reinstall ./greetings_0.2.1-1_amd64.deb
+sudo apt-get install --reinstall ./greetings_0.3.0-1_amd64.deb
 sudo systemctl restart greetingsd
 ```
 
@@ -59,15 +59,18 @@ logo falls back to the embedded asset; an unreadable colour falls back to the
 default.
 
 The daemon claims tty1 (`VT_PROCESS` + `KD_GRAPHICS`, echo off) and listens on
-`/run/greetings/greetings.sock` (root:greetings, device grant) and on
-`/run/greetings/greetd.sock` (the IPC socket). Nothing changes until the daemon
-restarts; the greeter owns the seat, so it cannot start under a running GNOME
-session — restart `greetingsd` from a text console or after logging out.
+`/run/greetings/greetings.sock` (root:greetings, device grant),
+`/run/greetings/greetd.sock` (the IPC socket) and `/run/greetings/control.sock`
+(root:greetings, the brightness and audio quick-control service). Nothing
+changes until the daemon restarts; the greeter owns the seat, so it cannot
+start under a running GNOME session — restart `greetingsd` from a text console
+or after logging out.
 
 ## Prove it
 
 1. The test host boots to Greetings on tty1: the clock, the accounts by
-   display name.
+   display name, and the top-right status glyphs (network when connected,
+   brightness, audio, battery on a laptop, and Power).
 2. A correct password starts the selected desktop session on the same tty1,
    with no console flash: the greeter's last frame stays until mutter draws.
    With two sessions installed, the Session selector appears and Left/Right
@@ -81,8 +84,9 @@ session — restart `greetingsd` from a text console or after logging out.
    `graphics` at the login screen, after a login, after a logout and after a
    re-login. At F2: `sudo greetings --vt-mode /dev/tty2` prints `text`, and
    Ctrl+Alt+F2 still opens a console.
-7. The sockets are there: `ls -l /run/greetings/greetings.sock` is
-   `root:greetings`, and `/run/greetings/greetd.sock` answers an IPC exchange.
+7. The sockets are there: `ls -l /run/greetings/greetings.sock
+   /run/greetings/control.sock` are `root:greetings` (0660), and
+   `/run/greetings/greetd.sock` answers an IPC exchange.
 8. The polkit rule lets only the `greetings` user power off:
    `journalctl -u polkit` shows no denial for `org.freedesktop.login1.power-off`.
 
@@ -92,7 +96,7 @@ session — restart `greetingsd` from a text console or after logging out.
 and `ProtectClock=yes`, and drops `CAP_SYS_RAWIO`, `CAP_SYS_BOOT`,
 `CAP_SYS_MODULE`, `CAP_MAC_ADMIN`, `CAP_MAC_OVERRIDE`, `CAP_SYS_PACCT` and
 `CAP_LINUX_IMMUTABLE` from `CapabilityBoundingSet`. Its cgroup-scoped filters
-are `DevicePolicy=closed` with `DeviceAllow` for `char-drm`, `char-input`,
+are `DevicePolicy=closed` with `DeviceAllow` for `char-drm`, `char-input`, `char-alsa`,
 `/dev/tty1`, `/dev/tty` and `/dev/console`, and `IPAddressDeny=any`; the
 session leaves the unit cgroup through `pam_systemd` into `session-N.scope`.
 It deliberately does not set `NoNewPrivileges`, `ProtectHome`,
@@ -183,11 +187,11 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | File | What it does |
 | --- | --- |
 | `build-deb.scs` | the only builder: publishes both Native AOT binaries, stages the package and runs `dpkg-deb --build` |
-| `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service` |
+| `systemd/greetingsd.service` | the daemon unit: `Type=notify`, `WatchdogSec=10`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1.service`, `Restart=always`, `Alias=display-manager.service`, `DeviceAllow` for DRM, input, ALSA (`char-alsa`) and tty |
 | `systemd/greetings-console.service` | text-console fallback at poweroff/reboot when Plymouth is absent; skipped when `/usr/sbin/plymouthd` exists |
 | `pam.d/greetings` | the PAM service, modelled on Debian's GNOME display-manager PAM service: `pam_nologin`, the `common-*` stacks, `pam_loginuid`, locale environment, gnome-keyring |
 | `polkit/50-greetings.rules` | the two logind power actions for the `greetings` user only, nothing else |
-| `dbus/org.gnome.DisplayManager.conf` | the narrow system-bus policy: root may own `org.gnome.DisplayManager`; the session may only read the Manager properties, register its session or display and open the reauthentication channel; the package diverts `gdm3`'s broader `/usr/share/dbus-1/system.d/gdm.conf` while installed and restores it on removal |
+| `dbus/org.gnome.DisplayManager.conf` | the narrow system-bus policy: root may own `org.gnome.DisplayManager`; the session may only read the Manager properties, register its session or display, open the reauthentication channel and call `LocalDisplayFactory.CreateTransientDisplay`; the package diverts `gdm3`'s broader `/usr/share/dbus-1/system.d/gdm.conf` while installed and restores it on removal |
 | `debian/control` | source and package metadata, dependencies and description |
 | `debian/greetings.postinst` | creates the `greetings` user and `/var/lib/greetings`, disables competing display-manager units when present, enables `greetingsd.service` and `greetings-console.service`, points `display-manager.service` at the daemon |
 | `debian/greetings.prerm` | on removal, stops `greetingsd.service` and disables `greetingsd.service` and `greetings-console.service` |
@@ -210,7 +214,7 @@ so `debian/rules` would be a second, drifting path and is not shipped.
 | `/usr/lib/systemd/system/greetingsd.service` | the daemon unit owning tty1 |
 | `/usr/lib/systemd/system/greetings-console.service` | restores the text console at shutdown when Plymouth is absent |
 | `/usr/share/polkit-1/rules.d/50-greetings.rules` | logind power actions for the `greetings` user only |
-| `/usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf` | D-Bus system policy for the root daemon's `org.gnome.DisplayManager` name and the lock-screen calls |
+| `/usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf` | D-Bus system policy for the root daemon's `org.gnome.DisplayManager` name, the lock-screen calls and `LocalDisplayFactory.CreateTransientDisplay` |
 | `/var/lib/greetings/last-session/` | the session last used, per account |
 | `/usr/share/man/man1/greetings.1.gz` | the man page |
 | `/usr/share/doc/greetings/` | the notices, the licences, the changelog |

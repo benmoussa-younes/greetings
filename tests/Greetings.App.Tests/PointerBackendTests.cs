@@ -21,7 +21,7 @@ public sealed class PointerBackendTests
     }
 
     [Fact]
-    public void A_left_button_press_clicks_once()
+    public void A_left_button_press_and_release_reach_the_pointer_sink()
     {
         var sink = new RecordingSink();
         var backend = new PointerBackend([], () => sink, action => action());
@@ -29,7 +29,9 @@ public sealed class PointerBackendTests
         backend.Dispatch(Event(0x01, 0x110, 1), 0);
         backend.Dispatch(Event(0x01, 0x110, 0), 0);
 
-        Assert.Equal(1, sink.Clicks);
+        Assert.Equal(1, sink.Downs);
+        Assert.Equal(1, sink.Ups);
+        Assert.Equal(0, sink.Clicks);
     }
 
     [Fact]
@@ -209,11 +211,19 @@ public sealed class PointerBackendTests
 
         internal int Clicks { get; private set; }
 
+        internal int Downs { get; private set; }
+
+        internal int Ups { get; private set; }
+
         public void MoveCursor(Point delta) => Moves.Add(delta);
 
         public void MoveByFraction(double horizontal, double vertical) =>
             Fractions.Add((Math.Round(horizontal, 6), Math.Round(vertical, 6)));
 
         public void Click() => Clicks += 1;
+
+        public void PointerDown() => Downs += 1;
+
+        public void PointerUp() => Ups += 1;
     }
 }

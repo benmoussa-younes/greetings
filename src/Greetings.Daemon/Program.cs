@@ -8,6 +8,7 @@ namespace Greetings.Daemon;
 
 internal static class Program
 {
+    private static readonly TimeSpan LogoutLockSettleDelay = TimeSpan.FromMilliseconds(1000);
     internal static string Version { get; } = ReadVersion();
 
     private static string ReadVersion()
@@ -19,6 +20,12 @@ internal static class Program
     public static int Main(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+
+        var logout = Array.IndexOf(args, "--session-logout");
+        if (logout >= 0)
+        {
+            return logout + 1 < args.Length ? SessionLogout.Run(args[logout + 1]) : 2;
+        }
 
         var worker = Array.IndexOf(args, "--session-worker");
         if (worker >= 0)
@@ -150,18 +157,21 @@ internal static class Program
         loop.ShutdownPending = LogindSleep.IsShuttingDown;
         GdmVerifierServer? verifier = null;
         GdmManagerService? manager = null;
+        SleepLogout? sleepLogout = null;
         try
         {
             var exit = loop.Run(shutdown.Token, () =>
             {
                 verifier = GdmVerifierServer.TryStart(() => loop.SessionUser, factory, user => loop.Unlock(user), LogindSleep.IsPending);
-                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser);
+                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser, ScheduleLogout);
+                sleepLogout = SleepLogout.TryStart(() => loop.SessionUser, ScheduleLogout);
             });
             shutdown.Cancel();
             return exit;
         }
         finally
         {
+            sleepLogout?.Dispose();
             manager?.Dispose();
             verifier?.Dispose();
         }
@@ -173,6 +183,8 @@ internal static class Program
             shutdown.Cancel();
         }
     }
+
+    private static bool ScheduleLogout(string user) => SessionLogout.Schedule(user, LogoutLockSettleDelay);
 
     [SupportedOSPlatform("linux")]
     private static DeviceGrantService? OpenGrants(DaemonOptions options)

@@ -51,9 +51,9 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
 
     private const int MonitorInterval = 100;
 
-    private const int ConsoleGuardInterval = 5;
+    private const int ConsoleGuardInterval = 100;
 
-    private const int ConsoleClearInterval = 100;
+    private const int ConsoleClearInterval = 1_000;
 
     private const long PlymouthExitBudget = 1000;
 
@@ -95,6 +95,10 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
     }
 
     internal string? SessionUser => Volatile.Read(ref _sessionUser);
+
+    internal static int ConsoleGuardIntervalMilliseconds => ConsoleGuardInterval;
+
+    internal static long ConsoleClearIntervalMilliseconds => ConsoleClearInterval;
 
     internal Func<int, (string Id, string User)?> SessionLookup { get; set; } = LogindSessionState.TryFindSession;
 
@@ -543,11 +547,11 @@ internal sealed class LoginLoop : ISessionLifecycle, IDisposable
         {
             _ = terminal.SetGraphics();
             terminal.Clear();
-            _lastConsoleClear = Environment.TickCount64;
+            _lastConsoleClear = Clock();
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = Clock();
         if (now - _lastConsoleClear < ConsoleClearInterval)
         {
             return;

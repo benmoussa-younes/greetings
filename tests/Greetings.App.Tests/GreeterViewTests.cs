@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Core.Results;
 using Greetings.App.Branding;
+using Greetings.App.Input;
 using Greetings.App.Views;
 using Greetings.Core.Branding;
 
@@ -34,8 +35,8 @@ public sealed class GreeterViewTests
                 Assert.Equal("Saturday 12 December 2026", view.FindControl<TextBlock>("DateText")!.Text);
                 Assert.Equal(2, view.FindControl<ListBox>("UserList")!.ItemCount);
                 Assert.Equal(2, view.FindControl<ListBox>("SessionList")!.ItemCount);
-                Assert.Equal("Load 0.50 · Up 2 h 05 min", view.FindControl<TextBlock>("StatusText")!.Text);
                 Assert.Equal("Battery 82 %", view.FindControl<TextBlock>("BatteryText")!.Text);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
                 Assert.False(view.FindControl<Border>("Banner")!.IsVisible);
             }
             finally
@@ -238,7 +239,8 @@ public sealed class GreeterViewTests
             {
                 view.Render(Snapshot());
                 Settle(window);
-                Assert.True(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
 
                 view.Render(Snapshot() with
                 {
@@ -247,7 +249,7 @@ public sealed class GreeterViewTests
                 });
                 Settle(window);
 
-                Assert.False(view.FindControl<ListBox>("SessionList")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("SessionButton")!.IsEffectivelyVisible);
             }
             finally
             {
@@ -322,7 +324,7 @@ public sealed class GreeterViewTests
     }
 
     [Fact]
-    public async Task The_confirmation_row_asks_and_publishes_confirm_or_cancel()
+    public async Task The_view_has_no_confirmation_popup_and_power_rows_publish_directly()
     {
         await HeadlessTestSession.RunAsync(() =>
         {
@@ -334,23 +336,17 @@ public sealed class GreeterViewTests
 
                 view.Render(Snapshot());
                 Settle(window);
-                var card = view.FindControl<Border>("CardBorder")!;
-                var before = card.TranslatePoint(new Point(0, 0), view);
 
-                Assert.False(view.FindControl<Border>("Confirmation")!.IsVisible);
-                view.Render(Snapshot() with { Confirmation = "Shut down the machine?", ConfirmLabel = "Shut down now" });
-                Settle(window);
+                Assert.Null(view.FindControl<Border>("Confirmation"));
+                Assert.Null(view.FindControl<Button>("ConfirmButton"));
+                Assert.Null(view.FindControl<Button>("CancelButton"));
 
-                Assert.True(view.FindControl<Border>("Confirmation")!.IsVisible);
-                Assert.Equal("Shut down the machine?", view.FindControl<TextBlock>("ConfirmationText")!.Text);
-                Assert.Equal("Shut down now", view.FindControl<Button>("ConfirmButton")!.Content);
-                Assert.True(view.FindControl<Button>("CancelButton")!.IsFocused);
-                Assert.Equal(before, card.TranslatePoint(new Point(0, 0), view));
+                view.FindControl<Button>("PowerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("RestartButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("PowerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindControl<Button>("PowerOffButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-                view.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                view.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-                Assert.Equal([GreeterCommandIds.Confirm, GreeterCommandIds.Cancel], commands);
+                Assert.Equal([GreeterCommandIds.Reboot, GreeterCommandIds.PowerOff], commands);
             }
             finally
             {
@@ -449,13 +445,15 @@ public sealed class GreeterViewTests
             try
             {
                 view.Render(Snapshot() with { BatteryLine = null });
+                Settle(window);
 
-                Assert.False(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
-                Assert.True(view.FindControl<TextBlock>("StatusText")!.IsVisible);
+                Assert.False(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
 
                 view.Render(Snapshot());
+                Settle(window);
 
-                Assert.True(view.FindControl<TextBlock>("BatteryText")!.IsVisible);
+                Assert.True(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
             }
             finally
             {
@@ -656,28 +654,37 @@ public sealed class GreeterViewTests
                 view.Render(Snapshot());
                 Settle(window);
 
-                var restart = view.FindControl<Button>("RestartButton")!;
-                var powerOff = view.FindControl<Button>("PowerOffButton")!;
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                var power = view.FindControl<Button>("PowerButton")!;
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
 
-                view.SetHover("RestartButton");
+                view.SetHover("PowerButton");
                 Settle(window);
 
-                Assert.Equal(Color.FromRgb(0x14, 0x23, 0x1F), Assert.IsType<SolidColorBrush>(restart.Background).Color);
-                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
-
-                view.SetHover("PowerOffButton");
-                Settle(window);
-
-                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0x14, 0x23, 0x1F), Assert.IsType<SolidColorBrush>(power.Background).Color);
+                Assert.Equal(Color.FromRgb(0xF5, 0xF7, 0xFA), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
 
                 view.SetHover(null);
                 Settle(window);
 
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(restart.Foreground).Color);
-                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(powerOff.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0xB8, 0xB0), Assert.IsType<SolidColorBrush>(power.Foreground).Color);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                var restart = view.FindControl<Button>("RestartButton")!;
+                var powerOff = view.FindControl<Button>("PowerOffButton")!;
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(restart.IsEffectivelyVisible);
+                Assert.True(powerOff.IsEffectivelyVisible);
+
+                view.SetHover("RestartButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x16, 0x30, 0x2A), Assert.IsType<SolidColorBrush>(restart.Background).Color);
+
+                view.SetHover("PowerOffButton");
+                Settle(window);
+
+                Assert.Equal(Color.FromRgb(0x16, 0x30, 0x2A), Assert.IsType<SolidColorBrush>(powerOff.Background).Color);
             }
             finally
             {
@@ -717,6 +724,562 @@ public sealed class GreeterViewTests
         });
     }
 
+    [Fact]
+    public async Task The_selected_user_identity_follows_the_selection_and_the_rail_appears_only_for_multiple_users()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsEffectivelyVisible);
+                Assert.Equal("Alice", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+                Assert.Equal("alice", view.FindControl<TextBlock>("SelectedUserAccount")!.Text);
+
+                view.Render(Snapshot() with { SelectedUser = "bob" });
+                Settle(window);
+
+                Assert.Equal("Bob", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+                Assert.Equal("bob", view.FindControl<TextBlock>("SelectedUserAccount")!.Text);
+
+                view.Render(Snapshot() with
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                });
+                Settle(window);
+
+                Assert.False(view.FindControl<ListBox>("UserList")!.IsEffectivelyVisible);
+                Assert.Equal("Alice", view.FindControl<TextBlock>("SelectedUserName")!.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_session_popover_opens_publishes_the_choice_and_closes()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                string? selected = null;
+                view.SessionSelected += name => selected = name;
+                view.Render(Snapshot());
+                Settle(window);
+
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                view.FindControl<ListBox>("SessionList")!.SelectedIndex = 1;
+
+                Assert.Equal("XFCE", selected);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Four_sessions_fit_in_the_session_popover_without_widening_the_card()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with
+                {
+                    Sessions =
+                    [
+                        new GreeterSessionItem("Sway", "Wayland"),
+                        new GreeterSessionItem("GNOME", "Wayland"),
+                        new GreeterSessionItem("XFCE", "X11"),
+                        new GreeterSessionItem("GNOME on Xorg", "X11"),
+                    ],
+                    SelectedSession = "Sway",
+                });
+                Settle(window);
+
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                var card = view.FindControl<Border>("CardBorder")!;
+                var popover = view.FindControl<Border>("SessionPopover")!;
+                var list = view.FindControl<ListBox>("SessionList")!;
+                Assert.True(card.Bounds.Width <= 420.1, $"the card widened to {card.Bounds.Width}");
+                Assert.True(popover.Bounds.Width > 0, "the session popover has no layout");
+                Assert.Equal(4, list.ItemCount);
+                Assert.All(list.GetVisualDescendants().OfType<ListBoxItem>(), item => Assert.True(item.Bounds.Width > 0));
+                var right = popover.TranslatePoint(new Point(popover.Bounds.Width, 0), view);
+                Assert.NotNull(right);
+                Assert.True(right.Value.X <= view.Bounds.Width + 0.1, "the session popover leaves the view");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_power_button_opens_the_popover_and_publishes_the_chosen_action()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var commands = new List<string>();
+                view.CommandInvoked += commands.Add;
+                view.Render(Snapshot());
+                Settle(window);
+
+                var power = view.FindControl<Button>("PowerButton")!;
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                view.FindControl<Button>("PowerOffButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                Assert.Equal([GreeterCommandIds.PowerOff], commands);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+
+                power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                view.FindControl<Button>("RestartButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal([GreeterCommandIds.PowerOff, GreeterCommandIds.Reboot], commands);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_session_popover_opens_below_the_chip_and_does_not_cover_it()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot() with
+                {
+                    Users =
+                    [
+                        new GreeterUserItem("alice", "Alice"),
+                        new GreeterUserItem("bob", "Bob"),
+                        new GreeterUserItem("carol", "Carol"),
+                    ],
+                    Sessions =
+                    [
+                        new GreeterSessionItem("S1", "Wayland"),
+                        new GreeterSessionItem("S2", "Wayland"),
+                        new GreeterSessionItem("S3", "Wayland"),
+                        new GreeterSessionItem("S4", "Wayland"),
+                        new GreeterSessionItem("S5", "X11"),
+                        new GreeterSessionItem("S6", "X11"),
+                    ],
+                    SelectedSession = "S1",
+                });
+                Settle(window);
+                var chip = view.FindControl<Button>("SessionButton")!;
+                var popover = view.FindControl<Border>("SessionPopover")!;
+
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Settle(window);
+
+                    Assert.True(popover.IsVisible);
+                    var chipTop = chip.TranslatePoint(new Point(0, 0), view);
+                    var chipBottom = chip.TranslatePoint(new Point(0, chip.Bounds.Height), view);
+                    var popoverTop = popover.TranslatePoint(new Point(0, 0), view);
+                    var popoverBottom = popover.TranslatePoint(new Point(0, popover.Bounds.Height), view);
+                    Assert.NotNull(chipTop);
+                    Assert.NotNull(chipBottom);
+                    Assert.NotNull(popoverTop);
+                    Assert.NotNull(popoverBottom);
+                    Assert.True(
+                        popoverTop.Value.Y >= chipBottom.Value.Y || popoverBottom.Value.Y <= chipTop.Value.Y,
+                        $"the session popover covers the chip: chip={chipTop.Value.Y}..{chipBottom.Value.Y} popover={popoverTop.Value.Y}..{popoverBottom.Value.Y}");
+                    Assert.True(
+                        popoverTop.Value.Y >= 0 && popoverBottom.Value.Y <= view.Bounds.Height,
+                        $"the session popover leaves the view: popover={popoverTop.Value.Y}..{popoverBottom.Value.Y} view={view.Bounds.Height}");
+                    var chipCenter = chip.TranslatePoint(new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), view);
+                    Assert.NotNull(chipCenter);
+                    var hit = view.InputHitTest(chipCenter.Value) as Control;
+                    Assert.Same(chip, hit as Button ?? hit?.FindAncestorOfType<Button>());
+
+                    chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.False(popover.IsVisible);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_after_focusing_a_rail_item_continues_from_the_rail()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+                var list = view.FindControl<ListBox>("UserList")!;
+                var items = list.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
+                Assert.True(items[1].Focus());
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                Assert.True(items[0].Focus());
+                view.Navigate(GreeterKey.BackTab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Native_tab_shift_tab_and_escape_follow_the_greeter_keyboard_model()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(Snapshot());
+                Settle(window);
+                var field = view.FindControl<TextBox>("PasswordBox")!;
+                Assert.True(field.Focus());
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<ListBox>("UserList")!.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Assert.True(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.False(view.FindControl<Button>("RestartButton")!.IsFocused);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.False(view.FindControl<Border>("PowerPopover")!.IsVisible);
+                Assert.True(field.IsFocused);
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+
+                view.Type("secret");
+                view.FindControl<Button>("SessionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("SessionPopover")!.IsVisible);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.False(view.FindControl<Border>("SessionPopover")!.IsVisible);
+                Assert.Equal("secret", view.Password);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.Equal(string.Empty, view.Password);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_status_stack_orders_the_glyphs_left_of_power_and_hides_absent_hardware()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot());
+                Settle(window);
+                var bar = view.FindControl<StackPanel>("StatusBar")!;
+                Assert.Equal(12, bar.Spacing);
+                var buttons = bar.Children.OfType<Button>().ToArray();
+                Assert.Equal(
+                    ["NetworkButton", "BrightnessButton", "AudioButton", "BatteryButton", "PowerButton"],
+                    buttons.Select(button => button.Name));
+                Assert.All(buttons, button =>
+                {
+                    Assert.True(button.Bounds.Width > 0);
+                    var content = Assert.IsAssignableFrom<Control>(button.Content);
+                    Assert.Equal(22, content.Bounds.Width);
+                    Assert.Equal(22, content.Bounds.Height);
+                    var center = content.TranslatePoint(new Point(0, content.Bounds.Height / 2), button);
+                    Assert.NotNull(center);
+                    Assert.Equal(button.Bounds.Height / 2, center.Value.Y, precision: 1);
+                    var path = content as Avalonia.Controls.Shapes.Path ?? content.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(candidate => candidate.IsVisible);
+                    var ink = path.Data!.GetRenderBounds(new Pen(path.Stroke, path.StrokeThickness));
+                    var inkCenter = ink.Y + (ink.Height / 2);
+                    Assert.InRange(inkCenter, 10.0, 12.0);
+                });
+                var xs = buttons.Select(button => button.TranslatePoint(new Point(0, 0), view)!.Value.X).ToArray();
+                Assert.Equal(xs.OrderBy(x => x), xs);
+
+                view.Render(StatusSnapshot() with
+                {
+                    ShowNetwork = false,
+                    BrightnessPercent = null,
+                    AudioPercent = null,
+                    BatteryLine = null,
+                });
+                Settle(window);
+
+                Assert.False(view.FindControl<Button>("NetworkButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("BrightnessButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("AudioButton")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("BatteryButton")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsEffectivelyVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_battery_glyph_shows_percent_and_status_on_hover()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot());
+                Settle(window);
+                var readout = view.FindControl<Border>("BatteryReadout")!;
+                Assert.False(readout.IsVisible);
+
+                view.SetHover("BatteryButton");
+                Settle(window);
+                Assert.True(readout.IsVisible);
+                Assert.Equal("Battery 80 % · charging", view.FindControl<TextBlock>("BatteryText")!.Text);
+
+                view.SetHover("PowerButton");
+                Settle(window);
+                Assert.False(readout.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_network_glyph_shows_the_ssid_or_ethernet_name_on_hover()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with { NetworkLine = "Wi-Fi · Fibre_MarocTelecom_5G" });
+                Settle(window);
+                var readout = view.FindControl<Border>("NetworkReadout")!;
+                Assert.False(readout.IsVisible);
+
+                view.SetHover("NetworkButton");
+                Settle(window);
+                Assert.True(readout.IsVisible);
+                Assert.Equal("Wi-Fi · Fibre_MarocTelecom_5G", view.FindControl<TextBlock>("NetworkText")!.Text);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                view.SetHover("BatteryButton");
+                Settle(window);
+                Assert.False(readout.IsVisible);
+                Assert.True(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                view.Render(StatusSnapshot() with { NetworkIsWireless = false, NetworkLine = "Ethernet · enp4s0" });
+                Settle(window);
+                view.SetHover("NetworkButton");
+                Assert.Equal("Ethernet · enp4s0", view.FindControl<TextBlock>("NetworkText")!.Text);
+
+                view.Render(StatusSnapshot() with { ShowNetwork = false, NetworkLine = null });
+                Settle(window);
+                view.SetHover("NetworkButton");
+                Assert.False(readout.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Native_pointer_hover_shows_and_hides_the_battery_and_network_readouts()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with { NetworkLine = "Wi-Fi · Cafe" });
+                Settle(window);
+                var battery = view.FindControl<Button>("BatteryButton")!;
+                var network = view.FindControl<Button>("NetworkButton")!;
+                var batteryPoint = battery.TranslatePoint(new Point(battery.Bounds.Width / 2, battery.Bounds.Height / 2), window);
+                var networkPoint = network.TranslatePoint(new Point(network.Bounds.Width / 2, network.Bounds.Height / 2), window);
+                Assert.NotNull(batteryPoint);
+                Assert.NotNull(networkPoint);
+
+                window.MouseMove(batteryPoint.Value, RawInputModifiers.None);
+                Settle(window);
+                Assert.True(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+
+                window.MouseMove(networkPoint.Value, RawInputModifiers.None);
+                Settle(window);
+                Assert.True(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+
+                window.MouseMove(new Point(2, 2), RawInputModifiers.None);
+                Settle(window);
+                Assert.False(view.FindControl<Border>("NetworkReadout")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BatteryReadout")!.IsVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_brightness_and_audio_popovers_set_percent_from_slider_and_keyboard()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                var brightness = new List<int>();
+                var audio = new List<int>();
+                view.BrightnessChanged += brightness.Add;
+                view.AudioChanged += audio.Add;
+                view.Render(StatusSnapshot());
+                Settle(window);
+
+                view.FindControl<Button>("BrightnessButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                Assert.Equal("60 %", view.FindControl<TextBlock>("BrightnessValue")!.Text);
+                Assert.Equal(5, view.FindControl<Slider>("BrightnessSlider")!.Minimum);
+                view.FindControl<Slider>("BrightnessSlider")!.Value = 75;
+                Assert.Equal([75], brightness);
+
+                view.Render(StatusSnapshot() with { BrightnessPercent = 75 });
+                Settle(window);
+                view.Navigate(GreeterKey.Left);
+                Assert.Equal([75, 70], brightness);
+                view.Render(StatusSnapshot() with { BrightnessPercent = 70 });
+                view.Navigate(GreeterKey.Right);
+                Assert.Equal([75, 70, 75], brightness);
+                view.Navigate(GreeterKey.Escape);
+                Assert.False(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+
+                view.FindControl<Button>("AudioButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.True(view.FindControl<Border>("AudioPopover")!.IsVisible);
+                Assert.False(view.FindControl<Border>("BrightnessPopover")!.IsVisible);
+                Assert.Equal(0, view.FindControl<Slider>("AudioSlider")!.Minimum);
+                view.FindControl<Slider>("AudioSlider")!.Value = 25;
+                Assert.Equal([25], audio);
+                view.Render(StatusSnapshot() with { AudioPercent = 25 });
+                view.Navigate(GreeterKey.Left);
+                Assert.Equal([25, 20], audio);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Tab_includes_the_visible_status_glyphs_before_power()
+    {
+        await HeadlessTestSession.RunAsync(() =>
+        {
+            var (window, view) = Host();
+            try
+            {
+                view.Render(StatusSnapshot() with
+                {
+                    Users = [new GreeterUserItem("alice", "Alice")],
+                    SelectedUser = "alice",
+                });
+                Settle(window);
+                view.FocusPassword();
+
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("SessionButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("BrightnessButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("AudioButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<Button>("PowerButton")!.IsFocused);
+                view.Navigate(GreeterKey.Tab);
+                Assert.True(view.FindControl<TextBox>("PasswordBox")!.IsFocused);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Session_labels_do_not_repeat_the_kind()
+    {
+        Assert.Equal("GNOME · Wayland", new GreeterSessionItem("GNOME", "Wayland").Label);
+        Assert.Equal("Sway · Wayland", new GreeterSessionItem("Sway", "Wayland").Label);
+        Assert.Equal("GNOME on Xorg", new GreeterSessionItem("GNOME on Xorg", "X11").Label);
+    }
+
     private static void Settle(Window window)
     {
         window.Measure(new Size(1280, 800));
@@ -733,6 +1296,16 @@ public sealed class GreeterViewTests
         window.Show();
         return (window, view);
     }
+
+    private static GreeterSnapshot StatusSnapshot() => Snapshot() with
+    {
+        BatteryLine = "Battery 80 % · charging",
+        ShowNetwork = true,
+        NetworkIsWireless = true,
+        NetworkLine = "Wi-Fi connected",
+        BrightnessPercent = 60,
+        AudioPercent = 40,
+    };
 
     private static GreeterSnapshot Snapshot(string? banner = null) => new()
     {
@@ -751,7 +1324,6 @@ public sealed class GreeterViewTests
             new GreeterSessionItem("XFCE", "X11"),
         ],
         SelectedSession = "Sway",
-        StatusLine = "Load 0.50 · Up 2 h 05 min",
         BatteryLine = "Battery 82 %",
         Banner = banner,
     };
