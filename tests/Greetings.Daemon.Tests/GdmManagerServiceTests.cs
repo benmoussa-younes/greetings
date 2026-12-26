@@ -19,6 +19,15 @@ public sealed class GdmManagerServiceTests
     }
 
     [Fact]
+    public void Only_the_running_session_user_may_request_a_switch_user_logout()
+    {
+        Assert.True(GdmManagerService.AllowsTransientDisplay("tester", 1000, 1000));
+        Assert.False(GdmManagerService.AllowsTransientDisplay("tester", 1001, 1000));
+        Assert.False(GdmManagerService.AllowsTransientDisplay("tester", null, 1000));
+        Assert.True(GdmManagerService.AllowsTransientDisplay(null, 1001, 1000));
+    }
+
+    [Fact]
     public void A_transient_display_without_a_running_session_is_created_without_logout()
     {
         var requested = false;

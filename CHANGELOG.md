@@ -54,6 +54,7 @@ and this project adheres to
 - GNOME lock-screen "Other User" and Switch User no longer leave the lock
   screen stuck on the current account: the daemon requests a GNOME session
   logout and the Greetings login screen returns.
+- Switch User logout requests are accepted only from the active session user.
 
 ## [0.2.1] - 2026-12-24
 

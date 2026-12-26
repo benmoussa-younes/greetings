@@ -73,6 +73,9 @@ internal sealed class GdmManagerService : IDisposable
         requestedUser == sessionUser &&
         callerUid == targetUid;
 
+    internal static bool AllowsTransientDisplay(string? sessionUser, uint? callerUid, uint targetUid) =>
+        sessionUser is null || callerUid == targetUid;
+
     internal static Result<string> CreateTransientDisplay(string? sessionUser, Func<string, bool>? logout = null)
     {
         if (sessionUser is null)
@@ -98,7 +101,7 @@ internal sealed class GdmManagerService : IDisposable
 
         public bool HandlesChildPaths => false;
 
-        public ValueTask HandleMethodAsync(MethodContext context)
+        public async ValueTask HandleMethodAsync(MethodContext context)
         {
             ArgumentNullException.ThrowIfNull(context);
 
@@ -106,12 +109,27 @@ internal sealed class GdmManagerService : IDisposable
                 context.Request.MemberAsString != "CreateTransientDisplay")
             {
                 context.ReplyUnknownMethodError();
-                return ValueTask.CompletedTask;
+                return;
             }
 
             var user = sessionUser();
             if (user is not null)
             {
+                var lookup = Account.Lookup(user);
+                var sender = context.Request.SenderAsString;
+                uint? uid = null;
+                if (!lookup.TryGetError(out _) && !string.IsNullOrEmpty(sender))
+                {
+                    uid = await UnixUserAsync(context.Connection, sender).ConfigureAwait(false);
+                }
+
+                var target = lookup.TryGetError(out _) ? (uint?)null : lookup.Value.UserId;
+                if (target is null || !AllowsTransientDisplay(user, uid, target.Value))
+                {
+                    context.ReplyError("org.freedesktop.DBus.Error.AccessDenied", "no session for this account");
+                    return;
+                }
+
                 Console.Error.WriteLine($"greetingsd: switch user requested; logging out {user}.");
             }
 
@@ -119,13 +137,12 @@ internal sealed class GdmManagerService : IDisposable
             if (created.TryGetError(out var error))
             {
                 context.ReplyError(error.Code, error.Message);
-                return ValueTask.CompletedTask;
+                return;
             }
 
             var writer = context.CreateReplyWriter("o");
             writer.WriteObjectPath(created.Value);
             context.Reply(writer.CreateMessage());
-            return ValueTask.CompletedTask;
         }
     }
 
@@ -228,23 +245,23 @@ internal sealed class GdmManagerService : IDisposable
             var uid = await UnixUserAsync(context.Connection, sender).ConfigureAwait(false);
             return GdmManagerService.Allows(sessionUser(), user, uid, account.Value.UserId);
         }
+    }
 
-        private static async Task<uint?> UnixUserAsync(DBusConnection connection, string sender)
+    private static async Task<uint?> UnixUserAsync(DBusConnection connection, string sender)
+    {
+        try
         {
-            try
-            {
-                var writer = connection.GetMessageWriter();
-                writer.WriteMethodCallHeader("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixUser", "s", MessageFlags.None);
-                writer.WriteString(sender);
-                return await connection.CallMethodAsync(
-                    writer.CreateMessage(),
-                    static (message, _) => message.GetBodyReader().ReadUInt32(),
-                    null).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is DBusExceptionBase or IOException or ObjectDisposedException or InvalidOperationException)
-            {
-                return null;
-            }
+            var writer = connection.GetMessageWriter();
+            writer.WriteMethodCallHeader("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixUser", "s", MessageFlags.None);
+            writer.WriteString(sender);
+            return await connection.CallMethodAsync(
+                writer.CreateMessage(),
+                static (message, _) => message.GetBodyReader().ReadUInt32(),
+                null).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is DBusExceptionBase or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            return null;
         }
     }
 }
