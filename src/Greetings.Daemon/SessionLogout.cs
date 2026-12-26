@@ -16,7 +16,7 @@ internal static class SessionLogout
 
     private const string Interface = "org.gnome.SessionManager";
 
-    private const uint NoConfirmation = 2;
+    internal const uint LogoutMode = 1;
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
@@ -36,17 +36,26 @@ internal static class SessionLogout
             return false;
         }
 
-        var spawned = WorkerSpawn.Spawn("/proc/self/exe", ["--session-logout", user], -1, -1);
+        var spawned = WorkerSpawn.Spawn("/proc/self/exe", HelperArguments(user), -1, -1);
         if (spawned.TryGetError(out var spawnError))
         {
             Console.Error.WriteLine($"greetingsd: the session logout could not be started ({spawnError.Code}).");
             return false;
         }
 
-        var process = spawned.Value;
-        _ = Task.Run(() => SessionExecutor.Wait(process));
+        var status = SessionExecutor.Wait(spawned.Value);
+        if (SessionExecutor.ExitCode(status) != 0)
+        {
+            Console.Error.WriteLine($"greetingsd: the session logout helper failed ({SessionExecutor.ExitCode(status)}).");
+            return false;
+        }
+
         return true;
     }
+
+    internal static IReadOnlyList<string> HelperArguments(string user) => ["--session-logout", user];
+
+    internal static string BusAddress(uint userId) => $"unix:path=/run/user/{userId}/bus";
 
     internal static int Run(string user)
     {
@@ -73,13 +82,13 @@ internal static class SessionLogout
 
         try
         {
-            var address = $"unix:path=/run/user/{account.UserId}/bus";
-            using var connection = new DBusConnection(address);
-            connection.ConnectAsync().AsTask().WaitAsync(Budget).GetAwaiter().GetResult();
+            using var deadline = new CancellationTokenSource(Budget);
+            using var connection = new DBusConnection(BusAddress(account.UserId));
+            connection.ConnectAsync().AsTask().WaitAsync(deadline.Token).GetAwaiter().GetResult();
             var writer = connection.GetMessageWriter();
             writer.WriteMethodCallHeader(Destination, ObjectPath, Interface, "Logout", "u", MessageFlags.None);
-            writer.WriteUInt32(NoConfirmation);
-            connection.CallMethodAsync(writer.CreateMessage()).WaitAsync(Budget).GetAwaiter().GetResult();
+            writer.WriteUInt32(LogoutMode);
+            connection.CallMethodAsync(writer.CreateMessage()).WaitAsync(deadline.Token).GetAwaiter().GetResult();
             return 0;
         }
         catch (Exception exception)
