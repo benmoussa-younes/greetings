@@ -33,6 +33,8 @@ and this project adheres to
   session out through the GNOME session manager and return to the Greetings
   login screen, matching the Log Out flow; session-preserving fast user
   switching still needs a second virtual terminal.
+- Suspending the system from a GNOME session also logs the session out through
+  the GNOME session manager, so resuming lands on the Greetings login screen.
 
 ### Changed
 

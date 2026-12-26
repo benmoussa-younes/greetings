@@ -156,18 +156,21 @@ internal static class Program
         loop.ShutdownPending = LogindSleep.IsShuttingDown;
         GdmVerifierServer? verifier = null;
         GdmManagerService? manager = null;
+        SleepLogout? sleepLogout = null;
         try
         {
             var exit = loop.Run(shutdown.Token, () =>
             {
                 verifier = GdmVerifierServer.TryStart(() => loop.SessionUser, factory, user => loop.Unlock(user), LogindSleep.IsPending);
                 manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser, SessionLogout.Request);
+                sleepLogout = SleepLogout.TryStart(() => loop.SessionUser, SessionLogout.Request);
             });
             shutdown.Cancel();
             return exit;
         }
         finally
         {
+            sleepLogout?.Dispose();
             manager?.Dispose();
             verifier?.Dispose();
         }
