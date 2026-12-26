@@ -31,7 +31,7 @@ internal sealed class GdmManagerService : IDisposable
         _connection = connection;
     }
 
-    internal static GdmManagerService? TryStart(string address, Func<string?> sessionUser)
+    internal static GdmManagerService? TryStart(string address, Func<string?> sessionUser, Func<string, bool>? logout = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(address);
         ArgumentNullException.ThrowIfNull(sessionUser);
@@ -57,7 +57,7 @@ internal sealed class GdmManagerService : IDisposable
             }
 
             connection.AddMethodHandler(new ManagerHandler(address, sessionUser));
-            connection.AddMethodHandler(new LocalDisplayFactoryHandler(sessionUser));
+            connection.AddMethodHandler(new LocalDisplayFactoryHandler(sessionUser, logout));
             return new GdmManagerService(connection);
         }
         catch (Exception exception)
@@ -73,16 +73,26 @@ internal sealed class GdmManagerService : IDisposable
         requestedUser == sessionUser &&
         callerUid == targetUid;
 
-    internal static Result<string> CreateTransientDisplay(string? sessionUser) =>
-        sessionUser is null
-            ? Result<string>.Success(TransientDisplayPath)
-            : Result<string>.Failure(new CoreError(
-                TransientUnsupportedError,
-                "Switching users from a running session needs a second virtual terminal; not available yet."));
+    internal static Result<string> CreateTransientDisplay(string? sessionUser, Func<string, bool>? logout = null)
+    {
+        if (sessionUser is null)
+        {
+            return Result<string>.Success(TransientDisplayPath);
+        }
+
+        if (logout is not null && logout(sessionUser))
+        {
+            return Result<string>.Success(TransientDisplayPath);
+        }
+
+        return Result<string>.Failure(new CoreError(
+            TransientUnsupportedError,
+            "Switching users from a running session could not log the session out."));
+    }
 
     public void Dispose() => _connection.Dispose();
 
-    private sealed class LocalDisplayFactoryHandler(Func<string?> sessionUser) : IPathMethodHandler
+    private sealed class LocalDisplayFactoryHandler(Func<string?> sessionUser, Func<string, bool>? logout) : IPathMethodHandler
     {
         public string Path => LocalDisplayFactoryPath;
 
@@ -99,7 +109,13 @@ internal sealed class GdmManagerService : IDisposable
                 return ValueTask.CompletedTask;
             }
 
-            var created = CreateTransientDisplay(sessionUser());
+            var user = sessionUser();
+            if (user is not null)
+            {
+                Console.Error.WriteLine($"greetingsd: switch user requested; logging out {user}.");
+            }
+
+            var created = CreateTransientDisplay(user, logout);
             if (created.TryGetError(out var error))
             {
                 context.ReplyError(error.Code, error.Message);

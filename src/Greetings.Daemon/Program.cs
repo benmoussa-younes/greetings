@@ -20,6 +20,12 @@ internal static class Program
     {
         ArgumentNullException.ThrowIfNull(args);
 
+        var logout = Array.IndexOf(args, "--session-logout");
+        if (logout >= 0)
+        {
+            return logout + 1 < args.Length ? SessionLogout.Run(args[logout + 1]) : 2;
+        }
+
         var worker = Array.IndexOf(args, "--session-worker");
         if (worker >= 0)
         {
@@ -155,7 +161,7 @@ internal static class Program
             var exit = loop.Run(shutdown.Token, () =>
             {
                 verifier = GdmVerifierServer.TryStart(() => loop.SessionUser, factory, user => loop.Unlock(user), LogindSleep.IsPending);
-                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser);
+                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser, SessionLogout.Request);
             });
             shutdown.Cancel();
             return exit;

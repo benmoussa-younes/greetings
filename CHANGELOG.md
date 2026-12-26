@@ -29,8 +29,10 @@ and this project adheres to
   immediately with no confirmation popover. The popover opens without a
   preselected action, arrow keys move between rows and Enter activates only a
   focused row.
-- The daemon answers GDM's LocalDisplayFactory transient-display call with a
-  clear unsupported error instead of a D-Bus policy denial.
+- GNOME Shell's Switch User and lock-screen Other User actions log the running
+  session out through the GNOME session manager and return to the Greetings
+  login screen, matching the Log Out flow; session-preserving fast user
+  switching still needs a second virtual terminal.
 
 ### Changed
 
@@ -47,9 +49,9 @@ and this project adheres to
   canonical entry, and labels no longer repeat the session kind.
 - Unknown user or session selections fall back to the first available entry,
   and virtual network interfaces without a physical device are ignored.
-- GNOME lock-screen "Other User" calls now receive an explicit unsupported
-  response from the display-manager service while session-preserving switch
-  user still needs a second virtual terminal.
+- GNOME lock-screen "Other User" and Switch User no longer leave the lock
+  screen stuck on the current account: the daemon requests a GNOME session
+  logout and the Greetings login screen returns.
 
 ## [0.2.1] - 2026-12-24
 

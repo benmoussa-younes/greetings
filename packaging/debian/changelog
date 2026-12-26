@@ -12,8 +12,9 @@ greetings (0.3.0-1) unstable; urgency=medium
   * Make Restart and Shut down rows glyph+text; open the power popover without
     preselecting an action; execute power actions immediately without a
     confirmation popover.
-  * Answer GDM's LocalDisplayFactory transient-display call with a clear
-    unsupported error instead of a D-Bus policy denial.
+  * Make GNOME Shell Switch User and lock-screen Other User log the running
+    session out through GNOME SessionManager and return to the Greetings login
+    screen.
   * Reduce idle console guard polling for lower idle CPU use and expand the
     unit test suite.
 

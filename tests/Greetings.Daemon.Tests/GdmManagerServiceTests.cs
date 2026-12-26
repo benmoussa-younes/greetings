@@ -19,15 +19,44 @@ public sealed class GdmManagerServiceTests
     }
 
     [Fact]
-    public void A_transient_display_is_created_only_without_a_running_session()
+    public void A_transient_display_without_a_running_session_is_created_without_logout()
     {
-        var idle = GdmManagerService.CreateTransientDisplay(null);
+        var requested = false;
+        var idle = GdmManagerService.CreateTransientDisplay(null, _ =>
+        {
+            requested = true;
+            return true;
+        });
+
         Assert.True(idle.IsSuccess);
         Assert.Equal(GdmManagerService.TransientDisplayPath, idle.Value);
+        Assert.False(requested);
+    }
 
-        var running = GdmManagerService.CreateTransientDisplay("tester");
+    [Fact]
+    public void A_switch_user_from_a_running_session_requests_logout_and_returns_the_display()
+    {
+        string? loggedOut = null;
+        var running = GdmManagerService.CreateTransientDisplay("tester", user =>
+        {
+            loggedOut = user;
+            return true;
+        });
+
+        Assert.True(running.IsSuccess);
+        Assert.Equal(GdmManagerService.TransientDisplayPath, running.Value);
+        Assert.Equal("tester", loggedOut);
+    }
+
+    [Fact]
+    public void A_switch_user_whose_logout_cannot_start_reports_the_error()
+    {
+        var running = GdmManagerService.CreateTransientDisplay("tester", _ => false);
         Assert.True(running.IsFailure);
         Assert.True(running.TryGetError(out var error));
         Assert.Equal(GdmManagerService.TransientUnsupportedError, error.Code);
+
+        var missing = GdmManagerService.CreateTransientDisplay("tester");
+        Assert.True(missing.IsFailure);
     }
 }
