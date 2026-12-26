@@ -522,7 +522,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void OnUserSelected(string userName)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        if (Volatile.Read(ref _loaded) == 0 || Volatile.Read(ref _disposed) != 0 || _busy)
         {
             return;
         }
@@ -532,7 +532,7 @@ public sealed class GreeterPresenter : PresenterBase<IGreeterView>
 
     private void OnSessionSelected(string sessionName)
     {
-        if (Volatile.Read(ref _disposed) != 0 || _busy)
+        if (Volatile.Read(ref _loaded) == 0 || Volatile.Read(ref _disposed) != 0 || _busy)
         {
             return;
         }

@@ -748,6 +748,18 @@ public sealed class GreeterPresenterTests
     }
 
     [Fact]
+    public async Task User_and_session_selection_before_load_are_ignored()
+    {
+        var harness = NewHarness();
+
+        harness.View.ChooseUser("bob");
+        harness.View.ChooseSession("Sway");
+        await Task.Delay(50);
+
+        Assert.Empty(harness.View.Snapshots);
+    }
+
+    [Fact]
     public async Task Each_status_refresh_reads_the_control_service_and_network_once()
     {
         var controls = new FakeQuickControl(new QuickStatus(40, 30));
