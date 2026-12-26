@@ -38,5 +38,6 @@ public sealed class SessionLogoutTests
         Assert.Equal(127, Program.Main(["--session-logout", "tester"]));
         Assert.Equal(127, SessionLogout.Run("tester"));
         Assert.False(SessionLogout.Request("tester"));
+        Assert.False(SessionLogout.Schedule("tester", TimeSpan.Zero));
     }
 }

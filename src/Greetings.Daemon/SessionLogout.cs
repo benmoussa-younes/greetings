@@ -53,6 +53,41 @@ internal static class SessionLogout
         return true;
     }
 
+    internal static bool Schedule(string user, TimeSpan delay)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(user);
+
+        if (!NativeChild.IsRoot())
+        {
+            Console.Error.WriteLine("greetingsd: the session logout scheduler needs root.");
+            return false;
+        }
+
+        if (Account.Lookup(user).TryGetError(out var error))
+        {
+            Console.Error.WriteLine($"greetingsd: the session logout account was not found ({error.Code}).");
+            return false;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay).ConfigureAwait(false);
+                if (!Request(user))
+                {
+                    Console.Error.WriteLine($"greetingsd: the session logout failed for {user}.");
+                }
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"greetingsd: the session logout failed ({exception.GetType().Name}).");
+            }
+        });
+
+        return true;
+    }
+
     internal static IReadOnlyList<string> HelperArguments(string user) => ["--session-logout", user];
 
     internal static string BusAddress(uint userId) => $"unix:path=/run/user/{userId}/bus";

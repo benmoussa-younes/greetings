@@ -8,6 +8,7 @@ namespace Greetings.Daemon;
 
 internal static class Program
 {
+    private static readonly TimeSpan LogoutLockSettleDelay = TimeSpan.FromMilliseconds(1000);
     internal static string Version { get; } = ReadVersion();
 
     private static string ReadVersion()
@@ -162,8 +163,8 @@ internal static class Program
             var exit = loop.Run(shutdown.Token, () =>
             {
                 verifier = GdmVerifierServer.TryStart(() => loop.SessionUser, factory, user => loop.Unlock(user), LogindSleep.IsPending);
-                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser, SessionLogout.Request);
-                sleepLogout = SleepLogout.TryStart(() => loop.SessionUser, SessionLogout.Request);
+                manager = verifier is null ? null : GdmManagerService.TryStart(verifier.Address, () => loop.SessionUser, ScheduleLogout);
+                sleepLogout = SleepLogout.TryStart(() => loop.SessionUser, ScheduleLogout);
             });
             shutdown.Cancel();
             return exit;
@@ -182,6 +183,8 @@ internal static class Program
             shutdown.Cancel();
         }
     }
+
+    private static bool ScheduleLogout(string user) => SessionLogout.Schedule(user, LogoutLockSettleDelay);
 
     [SupportedOSPlatform("linux")]
     private static DeviceGrantService? OpenGrants(DaemonOptions options)
